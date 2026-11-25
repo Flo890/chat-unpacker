@@ -28,7 +28,7 @@ export const MaskingControls = ({ maskedWords, onAddWord, onRemoveWord }: Maskin
   };
 
   return (
-    <Card className="p-6">
+    <Card className="p-6 lg:sticky lg:top-6 lg:self-start">
       <div className="mb-4 flex items-center gap-2">
         <EyeOff className="h-5 w-5 text-primary" />
         <h3 className="text-lg font-semibold text-foreground">Word Masking</h3>

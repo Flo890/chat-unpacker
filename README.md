@@ -6,7 +6,6 @@ This tool enables advanced anonymization of ChatGPT data donation studies. Users
 
 ## Getting Started
 
-
 ```
 # Step 1: Install the necessary dependencies.
 npm install
@@ -15,4 +14,8 @@ npm install
 npm run dev
 ```
 
+# TODOs:
 
+bei html format upload funktioniert es schon ganz gut.
+Bei section Reposts ist das formatting noch all over the place
+Interaktionen mit Notizen und Reposts formatting auch

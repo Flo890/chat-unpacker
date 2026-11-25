@@ -14,22 +14,26 @@ interface ExportControlsProps {
   allChatLength: number;
 }
 
-export const ExportControls = ({ chats, applyMasking, allChatLength }: ExportControlsProps) => {
+export const ExportControls = ({
+  chats,
+  applyMasking,
+  allChatLength,
+}: ExportControlsProps) => {
   const [endpointUrl, setEndpointUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const prepareExportData = () => {
-    return chats.map(chat => ({
+    return chats.map((chat) => ({
       title: chat.title,
-      messages: chat.messages.map(msg => ({
+      messages: chat.messages.map((msg) => ({
         role: msg.role,
         content: applyMasking(msg.content),
-        timestamp: msg.timestamp
-      }))
+        timestamp: msg.timestamp,
+      })),
     }));
   };
   const getAllChatLength = () => {
     return allChatLength;
-  }
+  };
 
   const handleExport = () => {
     if (chats.length === 0) {
@@ -39,13 +43,13 @@ export const ExportControls = ({ chats, applyMasking, allChatLength }: ExportCon
 
     const exportData = prepareExportData();
     const blob = new Blob([JSON.stringify(exportData, null, 2)], {
-      type: 'application/json'
+      type: "application/json",
     });
-    
+
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
-    a.download = `chatgpt-export-filtered-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `chatgpt-export-filtered-${new Date().toISOString().split("T")[0]}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -60,17 +64,19 @@ export const ExportControls = ({ chats, applyMasking, allChatLength }: ExportCon
       return;
     }
 
-    const endpointUrl = "/submit"
+    const endpointUrl = "/submit";
 
     setIsSubmitting(true);
     console.log("Submitting to endpoint:", endpointUrl);
 
     try {
       const exportData = prepareExportData();
+      console.log("Export data prepared:", exportData);
+      return;
 
       var url = new URL(window.location.href);
       var idOne = url.searchParams.get("id_one");
-      
+
       const response = await fetch(endpointUrl, {
         method: "POST",
         headers: {
@@ -81,21 +87,26 @@ export const ExportControls = ({ chats, applyMasking, allChatLength }: ExportCon
           conversations: exportData,
           timestamp: new Date().toISOString(),
           total_conversations: exportData.length,
-          total_messages: exportData.reduce((sum, chat) => sum + chat.messages.length, 0),
-          all_chat_length: getAllChatLength()
+          total_messages: exportData.reduce(
+            (sum, chat) => sum + chat.messages.length,
+            0,
+          ),
+          all_chat_length: getAllChatLength(),
         }),
       });
 
-      const questionnaireAnswered = url.searchParams.get("q")=="f";
+      const questionnaireAnswered = url.searchParams.get("q") == "f";
 
-      const targetUrl = questionnaireAnswered ?
-       "https://app.prolific.com/submissions/complete?cc="+getProlificReturnCode() :
-        "https://sosci.sowi.uni-mannheim.de/aiinnews/?returncall=1&id_two="+idOne;
+      const targetUrl = questionnaireAnswered
+        ? "https://app.prolific.com/submissions/complete?cc=" +
+          getProlificReturnCode()
+        : "https://sosci.sowi.uni-mannheim.de/aiinnews/?returncall=1&id_two=" +
+          idOne;
 
       if (response.ok) {
-        window.location.href=targetUrl;
+        window.location.href = targetUrl;
         toast.success("Data submitted successfully");
-        alert("Please go to: "+targetUrl);
+        alert("Please go to: " + targetUrl);
       } else {
         throw new Error(`Server responded with ${response.status}`);
       }
@@ -109,18 +120,19 @@ export const ExportControls = ({ chats, applyMasking, allChatLength }: ExportCon
 
   return (
     <Card className="p-6">
-       <div className="space-y-4">
-        
+      <div className="space-y-4">
         <div className="space-y-2">
-          <h3 className="text-lg font-semibold text-foreground">Complete Submission: Transmit Data</h3>
-    
-<p className="mb-4 text-sm text-muted-foreground">
-        Please click here to submit the data and continue in the study.
-      </p>      
+          <h3 className="text-lg font-semibold text-foreground">
+            Complete Submission: Transmit Data
+          </h3>
+
+          <p className="mb-4 text-sm text-muted-foreground">
+            Please click here to submit the data and continue in the study.
+          </p>
         </div>
 
-        <Button 
-          onClick={handleSubmit} 
+        <Button
+          onClick={handleSubmit}
           className="w-full"
           disabled={chats.length === 0 || isSubmitting}
           variant="secondary"
