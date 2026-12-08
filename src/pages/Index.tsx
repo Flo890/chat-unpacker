@@ -10,6 +10,7 @@ import JSZip from "jszip";
 import { prepareInstagramExportPayload } from "@/helpers/instagramExportHelpers";
 import type { InstagramPreviewBundle } from "@/helpers/instagramExportHelpers";
 import { InstagramExportViewer } from "@/components/InstagramExportViewer";
+import { InstagramExportControls } from "@/components/InstagramExportControls";
 import { EXPORT_SOURCE } from "@/vars";
 
 export interface ChatMessage {
@@ -30,6 +31,9 @@ const Index = () => {
   const [isHelpVisible, setHelpvisible] = useState(false);
   const [instagramPayload, setInstagramPayload] =
     useState<InstagramPreviewBundle | null>(null);
+  const [instagramMediaMasks, setInstagramMediaMasks] = useState<
+    Record<string, string>
+  >({});
 
   const handleFileUpload = async (file: File) => {
     setIsLoading(true);
@@ -43,7 +47,7 @@ const Index = () => {
         const bundle = await prepareInstagramExportPayload(file);
         if (Object.keys(bundle.pages).length === 0) {
           throw new Error(
-            "No supported HTML or JSON files found in the Instagram export ZIP.",
+            "No supported Instagram JSON files found in the ZIP. Please upload the JSON-format Instagram export.",
           );
         }
         setInstagramPayload(bundle);
@@ -268,6 +272,22 @@ const Index = () => {
     setMaskedWords((prev) => prev.filter((w) => w !== word));
   };
 
+  const maskInstagramMedia = (path: string, reason: string) => {
+    setInstagramMediaMasks((prev) => ({ ...prev, [path]: reason }));
+  };
+
+  const unmaskInstagramMedia = (path: string) => {
+    setInstagramMediaMasks((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).filter(([mediaPath]) => mediaPath !== path),
+      ),
+    );
+  };
+
+  const unmaskAllInstagramMedia = () => {
+    setInstagramMediaMasks({});
+  };
+
   const applyMasking = (text: string): string => {
     let masked = text;
     maskedWords.forEach((word) => {
@@ -282,6 +302,7 @@ const Index = () => {
     setChats([]);
     setMaskedWords([]);
     setInstagramPayload(null);
+    setInstagramMediaMasks({});
   };
 
   const instagramFileCount = instagramPayload
@@ -350,13 +371,25 @@ const Index = () => {
                 <InstagramExportViewer
                   bundle={instagramPayload}
                   applyMasking={applyMasking}
+                  mediaMasks={instagramMediaMasks}
+                  onMaskMedia={maskInstagramMedia}
+                  onUnmaskMedia={unmaskInstagramMedia}
                 />
               </div>
-              <MaskingControls
-                maskedWords={maskedWords}
-                onAddWord={addMaskedWord}
-                onRemoveWord={removeMaskedWord}
-              />
+              <div className="space-y-6 lg:sticky lg:top-6 lg:self-start">
+                <MaskingControls
+                  maskedWords={maskedWords}
+                  onAddWord={addMaskedWord}
+                  onRemoveWord={removeMaskedWord}
+                  sticky={false}
+                />
+                <InstagramExportControls
+                  bundle={instagramPayload}
+                  mediaMasks={instagramMediaMasks}
+                  applyMasking={applyMasking}
+                  onClearMediaMasks={unmaskAllInstagramMedia}
+                />
+              </div>
             </div>
           </div>
         ) : EXPORT_SOURCE === "instagram" || chats.length === 0 ? (

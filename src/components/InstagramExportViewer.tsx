@@ -1,5 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { FileText, FolderOpen, Image, Video } from "lucide-react";
 import type {
   InstagramPreviewBundle,
@@ -9,7 +27,16 @@ import type {
 interface InstagramExportViewerProps {
   bundle: InstagramPreviewBundle;
   applyMasking: (text: string) => string;
+  mediaMasks: Record<string, string>;
+  onMaskMedia: (path: string, reason: string) => void;
+  onUnmaskMedia: (path: string) => void;
 }
+
+const maskReasonOptions = [
+  "Contains a person's face",
+  "Contains personal information",
+  "Sensitive content",
+];
 
 const categoryLabels: Record<string, string> = {
   logged_information: "Logged information",
@@ -22,11 +49,10 @@ const excludedLabels = [
   "Ads information",
   "Apps and websites off Instagram",
   "Connections",
-  "Link history, policy updates, and recent searches",
-  "Gifts, likes, messages, saved items, shopping, story interactions, and Threads",
-  "Device information and information about you",
   "Preferences",
-  "Security and login information (except profile privacy changes)",
+  "Other past Instagram insights, such as reach and interactions",
+  "Other files in your Instagram activity media folder, including reposts, reels, stories, and profile photos",
+  "Other security and login information",
 ];
 
 const formatFileName = (path: string) =>
@@ -39,6 +65,9 @@ const formatFileName = (path: string) =>
 export const InstagramExportViewer = ({
   bundle,
   applyMasking,
+  mediaMasks,
+  onMaskMedia,
+  onUnmaskMedia,
 }: InstagramExportViewerProps) => {
   const [activeMedia, setActiveMedia] = useState<{
     key: string;
@@ -50,6 +79,14 @@ export const InstagramExportViewer = ({
     recordKey: string;
     message: string;
   } | null>(null);
+  const [maskDialogMedia, setMaskDialogMedia] = useState<{
+    key: string;
+    media: InstagramPreviewMedia;
+  } | null>(null);
+  const [selectedMaskReason, setSelectedMaskReason] = useState(
+    maskReasonOptions[0],
+  );
+  const [customMaskReason, setCustomMaskReason] = useState("");
   const mediaRequestId = useRef(0);
   const payload = bundle.pages;
 
@@ -120,6 +157,52 @@ export const InstagramExportViewer = ({
     }
   };
 
+  const openMaskDialog = (key: string, media: InstagramPreviewMedia) => {
+    const existingReason = mediaMasks[media.path];
+    if (existingReason && maskReasonOptions.includes(existingReason)) {
+      setSelectedMaskReason(existingReason);
+      setCustomMaskReason("");
+    } else if (existingReason) {
+      setSelectedMaskReason("custom");
+      setCustomMaskReason(existingReason);
+    } else {
+      setSelectedMaskReason(maskReasonOptions[0]);
+      setCustomMaskReason("");
+    }
+    setMaskDialogMedia({ key, media });
+  };
+
+  const saveMediaMask = () => {
+    if (!maskDialogMedia) {
+      return;
+    }
+
+    const reason =
+      selectedMaskReason === "custom"
+        ? customMaskReason.trim()
+        : selectedMaskReason;
+    if (!reason) {
+      return;
+    }
+
+    if (
+      activeMedia?.key === maskDialogMedia.key ||
+      loadingMediaKey === maskDialogMedia.key
+    ) {
+      mediaRequestId.current += 1;
+      setActiveMedia(null);
+      setLoadingMediaKey(null);
+    }
+
+    onMaskMedia(maskDialogMedia.media.path, reason);
+    setMaskDialogMedia(null);
+  };
+
+  const dialogReason =
+    selectedMaskReason === "custom"
+      ? customMaskReason.trim()
+      : selectedMaskReason;
+
   const pagesByCategory = Object.entries(payload).reduce<
     Record<string, Array<[string, (typeof payload)[string]]>>
   >((groups, entry) => {
@@ -136,8 +219,9 @@ export const InstagramExportViewer = ({
           Not included in this preview
         </h3>
         <p className="text-sm text-muted-foreground">
-          These folders are excluded while the ZIP is read and will not appear
-          in the prepared Instagram data.
+          Only the selected JSON files and the media folder are retained. The
+          other listed export data is excluded from the preview and sanitized
+          ZIP.
         </p>
         <ul className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
           {excludedLabels.map((label) => (
@@ -190,6 +274,10 @@ export const InstagramExportViewer = ({
                   {page.records.length > 0 ? (
                     page.records.map((record, index) => {
                       const recordKey = `${path}-${index}`;
+                      const activeRecordMedia = record.media?.find(
+                        (media) =>
+                          activeMedia?.key === `${recordKey}-${media.path}`,
+                      );
                       return (
                         <article
                           key={recordKey}
@@ -220,6 +308,7 @@ export const InstagramExportViewer = ({
                               <div className="flex flex-wrap gap-2">
                                 {record.media.map((media, mediaIndex) => {
                                   const mediaKey = `${recordKey}-${media.path}`;
+                                  const maskReason = mediaMasks[media.path];
                                   const isActive =
                                     activeMedia?.key === mediaKey;
                                   const isLoading =
@@ -228,30 +317,67 @@ export const InstagramExportViewer = ({
                                     media.type === "image" ? Image : Video;
 
                                   return (
-                                    <button
+                                    <div
                                       key={`${media.path}-${mediaIndex}`}
-                                      type="button"
-                                      aria-expanded={isActive}
-                                      onClick={() =>
-                                        void toggleMedia(
-                                          mediaKey,
-                                          recordKey,
-                                          media,
-                                        )
-                                      }
-                                      disabled={
-                                        loadingMediaKey !== null &&
-                                        loadingMediaKey !== mediaKey
-                                      }
-                                      className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                                      className="flex flex-wrap gap-2"
                                     >
-                                      <MediaIcon className="h-4 w-4" />
-                                      {isLoading
-                                        ? "Loading media..."
-                                        : isActive
-                                          ? "Hide media"
-                                          : `Show ${media.type} ${mediaIndex + 1}`}
-                                    </button>
+                                      {!maskReason && (
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          className={
+                                            isActive
+                                              ? "border-primary/50 bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary"
+                                              : undefined
+                                          }
+                                          aria-expanded={isActive}
+                                          aria-pressed={isActive}
+                                          onClick={() =>
+                                            void toggleMedia(
+                                              mediaKey,
+                                              recordKey,
+                                              media,
+                                            )
+                                          }
+                                          disabled={
+                                            loadingMediaKey !== null &&
+                                            loadingMediaKey !== mediaKey
+                                          }
+                                        >
+                                          <MediaIcon className="mr-2 h-4 w-4" />
+                                          {isLoading
+                                            ? "Loading media..."
+                                            : isActive
+                                              ? "Hide media"
+                                              : `Show ${media.type} ${mediaIndex + 1}`}
+                                        </Button>
+                                      )}
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive"
+                                        onClick={() =>
+                                          openMaskDialog(mediaKey, media)
+                                        }
+                                      >
+                                        {maskReason ? "Edit reason" : "Mask"}
+                                      </Button>
+                                      {maskReason && (
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          className="border-green-600/30 bg-green-500/10 text-green-700 hover:bg-green-500/20 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300"
+                                          onClick={() =>
+                                            onUnmaskMedia(media.path)
+                                          }
+                                        >
+                                          Unmask
+                                        </Button>
+                                      )}
+                                    </div>
                                   );
                                 })}
                               </div>
@@ -264,27 +390,49 @@ export const InstagramExportViewer = ({
                                     {mediaError.message}
                                   </p>
                                 )}
-                              {activeMedia?.key.startsWith(`${recordKey}-`) && (
-                                <div className="rounded-md bg-black/5 p-2">
-                                  {activeMedia.type === "image" ? (
-                                    <img
-                                      src={activeMedia.url}
-                                      alt="Instagram export media"
-                                      loading="lazy"
-                                      className="mx-auto max-h-96 max-w-full rounded object-contain"
-                                    />
-                                  ) : (
-                                    <video
-                                      src={activeMedia.url}
-                                      controls
-                                      preload="none"
-                                      className="mx-auto max-h-96 max-w-full"
-                                    >
-                                      Your browser cannot play this video.
-                                    </video>
-                                  )}
-                                </div>
-                              )}
+                              {record.media.map((media) => {
+                                const reason = mediaMasks[media.path];
+                                if (!reason) {
+                                  return null;
+                                }
+                                return (
+                                  <div
+                                    key={`masked-${media.path}`}
+                                    className="rounded-md border border-dashed border-border bg-muted/40 p-4 text-sm"
+                                  >
+                                    <p className="font-medium text-foreground">
+                                      {media.type === "image"
+                                        ? "Image masked"
+                                        : "Video masked"}
+                                    </p>
+                                    <p className="mt-1 text-muted-foreground">
+                                      Reason: {reason}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                              {activeRecordMedia &&
+                                !mediaMasks[activeRecordMedia.path] && (
+                                  <div className="rounded-md bg-black/5 p-2">
+                                    {activeMedia.type === "image" ? (
+                                      <img
+                                        src={activeMedia.url}
+                                        alt="Instagram export media"
+                                        loading="lazy"
+                                        className="mx-auto max-h-96 max-w-full rounded object-contain"
+                                      />
+                                    ) : (
+                                      <video
+                                        src={activeMedia.url}
+                                        controls
+                                        preload="none"
+                                        className="mx-auto max-h-96 max-w-full"
+                                      >
+                                        Your browser cannot play this video.
+                                      </video>
+                                    )}
+                                  </div>
+                                )}
                             </div>
                           )}
                         </article>
@@ -301,6 +449,67 @@ export const InstagramExportViewer = ({
           </div>
         </section>
       ))}
+      <Dialog
+        open={maskDialogMedia !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setMaskDialogMedia(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Mask this {maskDialogMedia?.media.type ?? "media"}
+            </DialogTitle>
+            <DialogDescription>
+              The original media will be omitted from the submission and
+              replaced with a placeholder and this reason.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="mask-reason">Reason</Label>
+            <Select
+              value={selectedMaskReason}
+              onValueChange={setSelectedMaskReason}
+            >
+              <SelectTrigger id="mask-reason">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {maskReasonOptions.map((reason) => (
+                  <SelectItem key={reason} value={reason}>
+                    {reason}
+                  </SelectItem>
+                ))}
+                <SelectItem value="custom">Custom reason</SelectItem>
+              </SelectContent>
+            </Select>
+            {selectedMaskReason === "custom" && (
+              <>
+                <Label htmlFor="custom-mask-reason">Custom reason</Label>
+                <Textarea
+                  id="custom-mask-reason"
+                  autoFocus
+                  value={customMaskReason}
+                  onChange={(event) => setCustomMaskReason(event.target.value)}
+                  placeholder="Enter a reason..."
+                  maxLength={500}
+                />
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={saveMediaMask}
+              disabled={!dialogReason}
+            >
+              Apply mask
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

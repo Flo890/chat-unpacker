@@ -51,7 +51,7 @@ export const FileUpload = ({
         <>
           <h3 className="text-lg font-semibold text-foreground">1. Export your Instagram information</h3>
           <p className="mb-4 text-sm">
-            Request your Instagram information in HTML format, then download the ZIP file and keep it intact.
+            Request your Instagram information in JSON format, then download the ZIP file and keep it intact. Only selected JSON files and the media folder are used.
           </p>
         </>
       )}

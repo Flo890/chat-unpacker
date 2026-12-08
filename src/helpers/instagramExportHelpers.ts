@@ -15,6 +15,10 @@ export interface InstagramPreviewMedia {
 export interface InstagramPreviewBundle {
   pages: Record<string, InstagramPreviewPage>;
   loadMedia: (path: string) => Promise<Blob | null>;
+  buildSanitizedArchive: (
+    mediaMasks: Record<string, string>,
+    applyMasking: (text: string) => string,
+  ) => Promise<Blob>;
 }
 
 export interface InstagramPreviewPage {
@@ -23,21 +27,26 @@ export interface InstagramPreviewPage {
 }
 
 const exportFolderNames = new Set([
-  // "logged_information",
+  "logged_information",
   "media",
   "personal_information",
   "security_and_login_information",
   "your_instagram_activity",
 ]);
 
-const allowedPageFolders = [
-  // "logged_information/past_instagram_insights/posts",
-  // "logged_information/past_instagram_insights/reels",
-  // "logged_information/past_instagram_insights/stories",
-  "personal_information/personal_information/personal_information",
-  "your_instagram_activity/comments",
-  "your_instagram_activity/media",
-];
+const insightsFolder = "logged_information/past_instagram_insights";
+const allowedInsightFiles = new Set([
+  "audience_insights.json",
+  "posts.json",
+  "reels.json",
+  "stories.json",
+]);
+const personalInformationFile =
+  "personal_information/personal_information/personal_information.json";
+const commentsFolder = "your_instagram_activity/comments";
+const activityMediaFolder = "your_instagram_activity/media";
+const primaryActivityPosts = `${activityMediaFolder}/posts.json`;
+const fallbackActivityPosts = `${activityMediaFolder}/posts_1.json`;
 
 const normalizeArchivePath = (path: string) =>
   path.replace(/\\/g, "/").replace(/^\/+/, "");
@@ -53,16 +62,41 @@ const getExportRelativePath = (path: string) => {
 };
 
 const isPathWithinFolder = (path: string, folder: string) =>
-  path.toLowerCase().startsWith(`${folder}/`);
+  path.toLowerCase().startsWith(`${folder.toLowerCase()}/`);
 
-const isAllowedPagePath = (path: string) =>
-  /\.(html|json)$/i.test(path) &&
-  (allowedPageFolders.some((folder) => isPathWithinFolder(path, folder)) ||
-    /^security_and_login_information\/profile_privacy_changes(?:\/.*)?\.(html|json)$/i.test(
-      path,
-    ));
+const isAllowedPagePath = (path: string) => {
+  const normalizedPath = path.toLowerCase();
+  if (!normalizedPath.endsWith(".json")) {
+    return false;
+  }
 
-const normalizeText = (value: string) => value.replace(/\s+/g, " ").trim();
+  const insightRelativePath = normalizedPath.slice(insightsFolder.length + 1);
+  const isAllowedInsightFile =
+    isPathWithinFolder(normalizedPath, insightsFolder) &&
+    (allowedInsightFiles.has(insightRelativePath) ||
+      (insightRelativePath.includes("/") &&
+        allowedInsightFiles.has(`${insightRelativePath.split("/")[0]}.json`)));
+
+  return (
+    isAllowedInsightFile ||
+    normalizedPath === personalInformationFile ||
+    isPathWithinFolder(normalizedPath, commentsFolder) ||
+    /^security_and_login_information\/(?:login_and_profile_creation\/)?profile_privacy_changes\.json$/i.test(
+      normalizedPath,
+    ) ||
+    /^security_and_login_information\/profile_privacy_changes\/.+\.json$/i.test(
+      normalizedPath,
+    ) ||
+    (isPathWithinFolder(normalizedPath, activityMediaFolder) &&
+      [primaryActivityPosts, fallbackActivityPosts].some(
+        (filePath) => normalizedPath === filePath,
+      ))
+  );
+};
+
+const isAllowedActivityPostsPath = (path: string) =>
+  path.toLowerCase() === primaryActivityPosts ||
+  path.toLowerCase() === fallbackActivityPosts;
 
 const getMediaType = (
   path: string,
@@ -112,195 +146,383 @@ const normalizeMediaReference = (reference: string) => {
   }
 };
 
-const extractRecordMedia = (
-  element: Element,
+const extractJsonMedia = (
+  value: unknown,
   archiveEntries: Map<string, JSZip.JSZipObject>,
-) => {
+): InstagramPreviewMedia[] => {
   const media: InstagramPreviewMedia[] = [];
   const seen = new Set<string>();
 
-  element
-    .querySelectorAll("img[src], video[src], video source[src]")
-    .forEach((mediaElement) => {
-      const source = mediaElement.getAttribute("src");
-      if (!source) {
-        return;
-      }
+  const visit = (item: unknown) => {
+    if (Array.isArray(item)) {
+      item.forEach(visit);
+      return;
+    }
+    if (typeof item !== "object" || item === null) {
+      return;
+    }
 
-      const path = normalizeMediaReference(source);
-      if (!path || seen.has(path) || !archiveEntries.has(path)) {
-        return;
+    Object.entries(item).forEach(([key, child]) => {
+      if (key.toLowerCase() === "uri" && typeof child === "string") {
+        const path = normalizeMediaReference(child);
+        const type = path ? getMediaType(path) : undefined;
+        if (path && type && archiveEntries.has(path) && !seen.has(path)) {
+          seen.add(path);
+          media.push({ path, type, mimeType: getMimeType(path) });
+        }
       }
-
-      const type = getMediaType(path);
-      if (!type) {
-        return;
-      }
-
-      seen.add(path);
-      media.push({ path, type, mimeType: getMimeType(path) });
+      visit(child);
     });
+  };
 
+  visit(value);
   return media;
 };
 
-const getVisibleTextLines = (element: Element) => {
-  let text = "";
-  const blockTags = new Set([
-    "BR",
-    "DIV",
-    "H1",
-    "H2",
-    "H3",
-    "H4",
-    "LI",
-    "P",
-    "TD",
-    "TH",
-    "TR",
-  ]);
-  const ignoredTags = new Set([
-    "AUDIO",
-    "IMG",
-    "SCRIPT",
-    "SOURCE",
-    "STYLE",
-    "VIDEO",
-  ]);
+type JsonObject = Record<string, unknown>;
 
-  const visit = (node: Node) => {
-    if (node.nodeType === 3) {
-      text += node.textContent ?? "";
-      return;
-    }
+const isJsonObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-    if (node.nodeType !== 1) {
-      return;
-    }
+const getStringValue = (value: unknown) =>
+  typeof value === "string" && value.trim() ? value.trim() : undefined;
 
-    const childElement = node as Element;
-    const tagName = childElement.tagName;
-    if (ignoredTags.has(tagName)) {
-      return;
-    }
-
-    if (blockTags.has(tagName)) {
-      text += "\n";
-    }
-    node.childNodes.forEach(visit);
-    if (blockTags.has(tagName)) {
-      text += "\n";
-    }
-  };
-
-  visit(element);
-  return text
-    .split(/\r?\n/)
-    .map(normalizeText)
-    .filter((line) => line.length > 0);
-};
-
-const extractHtmlRecords = (
-  document: Document,
-  archiveEntries: Map<string, JSZip.JSZipObject>,
-): InstagramPreviewRecord[] => {
-  const main = document.querySelector("main") ?? document.body;
-  const cards = Array.from(main.querySelectorAll("div._a6-g"));
-
-  if (cards.length === 0) {
-    const lines = getVisibleTextLines(main).filter(
-      (line) => line !== document.querySelector("h1")?.textContent?.trim(),
-    );
-    const media = extractRecordMedia(main, archiveEntries);
-    return lines.length > 0 || media.length > 0 ? [{ lines, media }] : [];
+const formatTimestamp = (value: unknown) => {
+  const timestamp =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^\d{10,13}$/.test(value)
+        ? Number(value)
+        : undefined;
+  if (
+    timestamp === undefined ||
+    !Number.isFinite(timestamp) ||
+    timestamp <= 0
+  ) {
+    return undefined;
   }
 
-  return cards
-    .map((card) => {
-      const heading = normalizeText(
-        card.querySelector("h2")?.textContent ?? "",
-      );
-      const lines = Array.from(card.querySelectorAll("tr"))
-        .map((row) =>
-          Array.from(row.querySelectorAll("th, td"))
-            .map((cell) => normalizeText(cell.textContent ?? ""))
-            .filter(Boolean),
-        )
-        .filter((cells) => cells.length > 0)
-        .map((cells) =>
-          cells.length > 1
-            ? `${cells[0]}: ${cells.slice(1).join(" · ")}`
-            : cells[0],
-        );
-      const contentLines = lines.length > 0 ? lines : getVisibleTextLines(card);
-
-      return {
-        ...(heading ? { heading } : {}),
-        lines: contentLines,
-        media: extractRecordMedia(card, archiveEntries),
-      };
-    })
-    .filter(
-      (record) =>
-        record.heading || record.lines.length > 0 || record.media?.length,
-    );
+  const date = new Date(
+    timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp,
+  );
+  return Number.isNaN(date.getTime()) ? undefined : date.toLocaleString();
 };
 
-const flattenJson = (
+const formatScalar = (value: unknown, label: string) => {
+  if (typeof value === "string") {
+    return value.trim() || undefined;
+  }
+  if (typeof value === "number") {
+    return /timestamp|^time$/i.test(label)
+      ? (formatTimestamp(value) ?? String(value))
+      : String(value);
+  }
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  return undefined;
+};
+
+const isTechnicalField = (label: string) =>
+  /^(?:href|uri|fbid|media|media_map_data|media_list_data|media_metadata|cross_post_source)$/i.test(
+    label,
+  );
+
+const isTechnicalLabel = (label: string) =>
+  /upload.?identifikator|upload.?id|entwurfs.?id|metadaten|dateigr(?:ö|oe)ße|bytes|(?:originale?\s*)?(?:breite|h(?:ö|oe)he)|kamera|camera|browser|(?:name des )?ger(?:ä|ae)t/i.test(
+    label,
+  );
+
+const appendStringMapData = (value: JsonObject, lines: string[]) => {
+  Object.entries(value).forEach(([key, item]) => {
+    if (isTechnicalLabel(key)) {
+      return;
+    }
+
+    if (isJsonObject(item)) {
+      const fieldValue = formatScalar(item.value, key);
+      if (fieldValue) {
+        lines.push(`${key}: ${fieldValue}`);
+        return;
+      }
+
+      const timestamp = formatTimestamp(item.timestamp);
+      if (timestamp) {
+        lines.push(`${key}: ${timestamp}`);
+      }
+      return;
+    }
+
+    appendReadableValue(key, item, lines);
+  });
+};
+
+const appendLabelValues = (
+  value: unknown[],
+  lines: string[],
+  heading?: string,
+) => {
+  value.forEach((item) => {
+    if (!isJsonObject(item)) {
+      return;
+    }
+
+    const label = getStringValue(item.label);
+    if (!label || isTechnicalLabel(label)) {
+      return;
+    }
+
+    const fieldValue = formatScalar(item.value, label);
+    if (fieldValue) {
+      if (fieldValue !== heading) {
+        lines.push(`${label}: ${fieldValue}`);
+      }
+      return;
+    }
+
+    if (isJsonObject(item.timestamp_value)) {
+      const timestamp = formatTimestamp(item.timestamp_value.timestamp);
+      if (timestamp) {
+        lines.push(`${label}: ${timestamp}`);
+      }
+    } else {
+      const timestamp = formatTimestamp(item.timestamp_value);
+      if (timestamp) {
+        lines.push(`${label}: ${timestamp}`);
+      }
+    }
+  });
+};
+
+const appendReadableValue = (
+  label: string,
   value: unknown,
-  label = "",
-  result: string[] = [],
-): string[] => {
-  if (value === null || typeof value !== "object") {
-    result.push(label ? `${label}: ${String(value)}` : String(value));
-    return result;
+  lines: string[],
+  depth = 0,
+) => {
+  if (depth > 6 || isTechnicalField(label)) {
+    return;
+  }
+
+  const displayLabel = /^(?:timestamp|creation timestamp)$/i.test(label)
+    ? "Date"
+    : label;
+  const scalar = formatScalar(value, label);
+  if (scalar) {
+    lines.push(`${displayLabel}: ${scalar}`);
+    return;
   }
 
   if (Array.isArray(value)) {
-    if (value.length === 0) {
-      result.push(label ? `${label}: empty` : "Empty list");
-      return result;
+    value.forEach((item) => appendReadableValue(label, item, lines, depth + 1));
+    return;
+  }
+
+  if (!isJsonObject(value)) {
+    return;
+  }
+
+  if (label.toLowerCase() === "string_map_data") {
+    appendStringMapData(value, lines);
+    return;
+  }
+  if (Object.prototype.hasOwnProperty.call(value, "value")) {
+    const fieldValue = formatScalar(value.value, label);
+    if (fieldValue) {
+      lines.push(`${displayLabel}: ${fieldValue}`);
+      return;
     }
-    value.forEach((item, index) =>
-      flattenJson(item, `${label || "Entry"} ${index + 1}`, result),
-    );
-    return result;
   }
 
-  const entries = Object.entries(value);
-  if (entries.length === 0) {
-    result.push(label ? `${label}: empty` : "Empty object");
-    return result;
-  }
-
-  entries.forEach(([key, item]) =>
-    flattenJson(item, label ? `${label} · ${key}` : key, result),
-  );
-  return result;
+  Object.entries(value).forEach(([key, item]) => {
+    if (isTechnicalField(key) || key === "href") {
+      return;
+    }
+    appendReadableValue(key.replace(/[_-]/g, " "), item, lines, depth + 1);
+  });
 };
 
-const parseJsonPage = (data: unknown, title: string): InstagramPreviewPage => {
-  if (Array.isArray(data)) {
-    return {
-      title,
-      records: data.map((item, index) => ({
-        heading: `Entry ${index + 1}`,
-        lines: flattenJson(item),
-      })),
-    };
+const getRecordHeading = (value: unknown, title: string, index: number) => {
+  if (!isJsonObject(value)) {
+    return `${title} ${index + 1}`;
   }
 
-  if (typeof data === "object" && data !== null) {
-    return {
-      title,
-      records: Object.entries(data).map(([key, value]) => ({
+  const explicitTitle = getStringValue(value.title);
+  if (explicitTitle) {
+    return explicitTitle;
+  }
+
+  if (Array.isArray(value.label_values)) {
+    const caption = value.label_values.find(
+      (item) =>
+        isJsonObject(item) &&
+        typeof item.label === "string" &&
+        /^(?:title|titel|caption|untertitel|description|beschreibung)$/i.test(
+          item.label,
+        ) &&
+        getStringValue(item.value),
+    );
+    if (isJsonObject(caption)) {
+      const captionValue = getStringValue(caption.value);
+      if (captionValue) {
+        return captionValue;
+      }
+    }
+  }
+
+  const stringMapData = value.string_map_data;
+  if (isJsonObject(stringMapData)) {
+    const owner = stringMapData["Media Owner"];
+    const ownerName = isJsonObject(owner)
+      ? getStringValue(owner.value)
+      : undefined;
+    const time = stringMapData.Time;
+    const timestamp = isJsonObject(time)
+      ? formatTimestamp(time.timestamp)
+      : undefined;
+    if (ownerName || timestamp) {
+      return [ownerName, timestamp].filter(Boolean).join(" · ");
+    }
+
+    const period = Object.entries(stringMapData).find(([key]) =>
+      /period|zeitraum|date range/i.test(key),
+    );
+    if (period && isJsonObject(period[1])) {
+      const periodValue = getStringValue(period[1].value);
+      if (periodValue) {
+        return `${title} · ${periodValue}`;
+      }
+    }
+
+    const dateEntry = Object.entries(stringMapData).find(([key]) =>
+      /timestamp|zeitstempel|zeitpunkt|creation|created/i.test(key),
+    );
+    if (dateEntry && isJsonObject(dateEntry[1])) {
+      const dateValue =
+        formatTimestamp(dateEntry[1].timestamp) ??
+        getStringValue(dateEntry[1].value);
+      if (dateValue) {
+        return `${title} · ${dateValue}`;
+      }
+    }
+  }
+
+  const timestamp =
+    formatTimestamp(value.creation_timestamp) ??
+    formatTimestamp(value.timestamp);
+  return timestamp ? `${title} · ${timestamp}` : `${title} ${index + 1}`;
+};
+
+const getRecordLines = (value: unknown, heading?: string) => {
+  const lines: string[] = [];
+  if (!isJsonObject(value)) {
+    appendReadableValue("Content", value, lines);
+    return lines;
+  }
+
+  Object.entries(value).forEach(([key, item]) => {
+    if (isTechnicalField(key) || key === "fbid" || key === "href") {
+      return;
+    }
+    if (key === "title" && getStringValue(item) === heading) {
+      return;
+    }
+    if (key === "label_values" && Array.isArray(item)) {
+      appendLabelValues(item, lines, heading);
+      return;
+    }
+    if (key === "string_map_data" && isJsonObject(item)) {
+      appendStringMapData(item, lines);
+      return;
+    }
+    appendReadableValue(key.replace(/[_-]/g, " "), item, lines);
+  });
+  return lines;
+};
+
+const parseJsonRecords = (
+  value: unknown,
+  title: string,
+  archiveEntries: Map<string, JSZip.JSZipObject>,
+): InstagramPreviewRecord[] => {
+  if (Array.isArray(value)) {
+    return value.map((item, index) => {
+      const heading = getRecordHeading(item, title, index);
+      return {
+        heading,
+        lines: getRecordLines(item, heading),
+        media: extractJsonMedia(item, archiveEntries),
+      };
+    });
+  }
+
+  if (isJsonObject(value)) {
+    const entries = Object.entries(value);
+    if (entries.length === 1 && Array.isArray(entries[0][1])) {
+      return parseJsonRecords(entries[0][1], title, archiveEntries);
+    }
+    return entries.map(([key, item]) => {
+      if (Array.isArray(item)) {
+        return {
+          heading: key.replace(/[_-]/g, " "),
+          lines: item.flatMap((entry, entryIndex) =>
+            getRecordLines(entry, getRecordHeading(entry, key, entryIndex)),
+          ),
+          media: extractJsonMedia(item, archiveEntries),
+        };
+      }
+      return {
         heading: key.replace(/[_-]/g, " "),
-        lines: flattenJson(value),
-      })),
-    };
+        lines: getRecordLines(item),
+        media: extractJsonMedia(item, archiveEntries),
+      };
+    });
   }
 
-  return { title, records: [{ lines: flattenJson(data) }] };
+  return [
+    {
+      heading: title,
+      lines: getRecordLines(value),
+      media: extractJsonMedia(value, archiveEntries),
+    },
+  ];
+};
+
+const parseJsonPage = (
+  data: unknown,
+  title: string,
+  archiveEntries: Map<string, JSZip.JSZipObject>,
+): InstagramPreviewPage => ({
+  title,
+  records: parseJsonRecords(data, title, archiveEntries),
+});
+
+const maskJsonValues = (
+  value: unknown,
+  applyMasking: (text: string) => string,
+  mediaMasks: Record<string, string>,
+): unknown => {
+  if (typeof value === "string") {
+    const mediaPath = normalizeMediaReference(value);
+    const maskReason = mediaPath ? mediaMasks[mediaPath]?.trim() : undefined;
+    if (mediaPath && maskReason) {
+      const type = getMediaType(mediaPath);
+      return `[${type === "video" ? "Video" : "Image"} masked: ${maskReason}]`;
+    }
+    return applyMasking(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => maskJsonValues(item, applyMasking, mediaMasks));
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        applyMasking(key),
+        maskJsonValues(item, applyMasking, mediaMasks),
+      ]),
+    );
+  }
+  return value;
 };
 
 export async function prepareInstagramExportPayload(
@@ -309,6 +531,11 @@ export async function prepareInstagramExportPayload(
   const zip = await JSZip.loadAsync(file);
   const payload: Record<string, InstagramPreviewPage> = {};
   const archiveEntries = new Map<string, JSZip.JSZipObject>();
+  const archivePathByRelativePath = new Map<string, string>();
+  const allowedPageEntries = new Map<
+    string,
+    { entry: JSZip.JSZipObject; archivePath: string }
+  >();
 
   for (const [archivePath, entry] of Object.entries(zip.files)) {
     if (entry.dir) {
@@ -317,18 +544,34 @@ export async function prepareInstagramExportPayload(
 
     const normalizedPath = normalizeArchivePath(archivePath);
     const relativePath = getExportRelativePath(normalizedPath);
-    if (
-      isAllowedPagePath(relativePath) ||
-      (isPathWithinFolder(relativePath, "media") &&
-        getMediaType(relativePath) !== undefined)
-    ) {
+    if (isPathWithinFolder(relativePath, "media")) {
+      archivePathByRelativePath.set(relativePath, archivePath);
       archiveEntries.set(relativePath, entry);
+    }
+    if (isAllowedPagePath(relativePath)) {
+      allowedPageEntries.set(relativePath, { entry, archivePath });
     }
   }
 
-  for (const [relativePath, entry] of archiveEntries) {
-    const extension = relativePath.split(".").pop()?.toLowerCase();
+  const preferredActivityPosts =
+    Array.from(allowedPageEntries.keys()).find(
+      (path) => path.toLowerCase() === primaryActivityPosts,
+    ) ??
+    Array.from(allowedPageEntries.keys()).find(
+      (path) => path.toLowerCase() === fallbackActivityPosts,
+    );
+  for (const [relativePath, { entry, archivePath }] of allowedPageEntries) {
+    if (
+      isAllowedActivityPostsPath(relativePath) &&
+      relativePath.toLowerCase() !== preferredActivityPosts?.toLowerCase()
+    ) {
+      continue;
+    }
+    archivePathByRelativePath.set(relativePath, archivePath);
+    archiveEntries.set(relativePath, entry);
+  }
 
+  for (const [relativePath, entry] of archiveEntries) {
     if (!isAllowedPagePath(relativePath)) {
       continue;
     }
@@ -337,30 +580,15 @@ export async function prepareInstagramExportPayload(
     const fallbackTitle = relativePath
       .split("/")
       .pop()
-      ?.replace(/\.(html|json)$/i, "")
+      ?.replace(/\.json$/i, "")
       .replace(/[_-]/g, " ");
 
     try {
-      if (extension === "html") {
-        const document = new DOMParser().parseFromString(content, "text/html");
-        const title =
-          normalizeText(
-            document.querySelector("main h1")?.textContent ??
-              document.title ??
-              "",
-          ) ||
-          fallbackTitle ||
-          "Instagram export";
-        payload[relativePath] = {
-          title,
-          records: extractHtmlRecords(document, archiveEntries),
-        };
-      } else {
-        payload[relativePath] = parseJsonPage(
-          JSON.parse(content),
-          fallbackTitle || "Instagram export",
-        );
-      }
+      payload[relativePath] = parseJsonPage(
+        JSON.parse(content),
+        fallbackTitle || "Instagram export",
+        archiveEntries,
+      );
     } catch (error) {
       const reason = error instanceof Error ? `: ${error.message}` : "";
       throw new Error(
@@ -374,6 +602,66 @@ export async function prepareInstagramExportPayload(
     loadMedia: async (path) => {
       const entry = archiveEntries.get(path);
       return entry ? entry.async("blob") : null;
+    },
+    buildSanitizedArchive: async (mediaMasks, applyMasking) => {
+      const sanitizedZip = await JSZip.loadAsync(file);
+      const retainedArchivePaths = new Set(archivePathByRelativePath.values());
+
+      for (const [archivePath, entry] of Object.entries(sanitizedZip.files)) {
+        const keepDirectory =
+          entry.dir &&
+          Array.from(retainedArchivePaths).some((path) =>
+            path.startsWith(archivePath),
+          );
+        if (!entry.dir && !retainedArchivePaths.has(archivePath)) {
+          sanitizedZip.remove(archivePath);
+        } else if (entry.dir && !keepDirectory) {
+          sanitizedZip.remove(archivePath);
+        }
+      }
+
+      for (const [relativePath, archivePath] of archivePathByRelativePath) {
+        const entry = zip.files[archivePath];
+        if (!entry || entry.dir) {
+          continue;
+        }
+        const extension = relativePath.split(".").pop()?.toLowerCase();
+        if (extension !== "json") {
+          continue;
+        }
+
+        const content = await entry.async("string");
+        let sanitizedContent: string;
+        try {
+          sanitizedContent = JSON.stringify(
+            maskJsonValues(JSON.parse(content), applyMasking, mediaMasks),
+            null,
+            2,
+          );
+        } catch (error) {
+          const reason = error instanceof Error ? `: ${error.message}` : "";
+          throw new Error(
+            `Could not mask included archive file "${relativePath}"${reason}`,
+          );
+        }
+
+        sanitizedZip.file(archivePath, sanitizedContent, { date: entry.date });
+      }
+
+      for (const [relativePath, reason] of Object.entries(mediaMasks)) {
+        if (!reason.trim()) {
+          continue;
+        }
+        const archivePath = archivePathByRelativePath.get(relativePath);
+        if (archivePath && isPathWithinFolder(relativePath, "media")) {
+          sanitizedZip.remove(archivePath);
+        }
+      }
+
+      return sanitizedZip.generateAsync({
+        type: "blob",
+        mimeType: "application/zip",
+      });
     },
   };
 }

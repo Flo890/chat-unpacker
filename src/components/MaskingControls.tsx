@@ -9,9 +9,15 @@ interface MaskingControlsProps {
   maskedWords: string[];
   onAddWord: (word: string) => void;
   onRemoveWord: (word: string) => void;
+  sticky?: boolean;
 }
 
-export const MaskingControls = ({ maskedWords, onAddWord, onRemoveWord }: MaskingControlsProps) => {
+export const MaskingControls = ({
+  maskedWords,
+  onAddWord,
+  onRemoveWord,
+  sticky = true,
+}: MaskingControlsProps) => {
   const [newWord, setNewWord] = useState("");
 
   const handleAdd = () => {
@@ -28,7 +34,11 @@ export const MaskingControls = ({ maskedWords, onAddWord, onRemoveWord }: Maskin
   };
 
   return (
-    <Card className="p-6 lg:sticky lg:top-6 lg:self-start">
+    <Card
+      className={
+        sticky ? "p-6 lg:sticky lg:top-6 lg:self-start" : "p-6"
+      }
+    >
       <div className="mb-4 flex items-center gap-2">
         <EyeOff className="h-5 w-5 text-primary" />
         <h3 className="text-lg font-semibold text-foreground">Word Masking</h3>
