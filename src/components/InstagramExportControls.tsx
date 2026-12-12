@@ -37,10 +37,7 @@ export const InstagramExportControls = ({
 
   const handleDownload = async () => {
     try {
-      const blob = await bundle.buildSanitizedArchive(
-        mediaMasks,
-        applyMasking,
-      );
+      const blob = await bundle.buildSanitizedArchive(mediaMasks, applyMasking);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -165,10 +162,12 @@ export const InstagramExportControls = ({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirm Instagram data submission</AlertDialogTitle>
+            <AlertDialogTitle>
+              Confirm Instagram data submission
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Submit the sanitized Instagram ZIP? Masked media files will not
-              be shared; their references will be replaced with placeholders.
+              Submit the sanitized Instagram ZIP? Masked media files will not be
+              shared; their references will be replaced with placeholders.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

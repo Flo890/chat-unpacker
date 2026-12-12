@@ -187,6 +187,55 @@ const isJsonObject = (value: unknown): value is JsonObject =>
 const getStringValue = (value: unknown) =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
 
+const decodeMojibake = (text: string) => {
+  const byteValues: number[] = [];
+  for (const character of text) {
+    const byte = character.codePointAt(0);
+    if (byte === undefined || byte > 0xff) {
+      return text;
+    }
+    byteValues.push(byte);
+  }
+
+  const hasUtf8BytesMisreadAsLatin1 = byteValues.some(
+    (byte, index) =>
+      byte >= 0xc2 &&
+      byte <= 0xf4 &&
+      byteValues[index + 1] !== undefined &&
+      byteValues[index + 1] >= 0x80 &&
+      byteValues[index + 1] <= 0xbf,
+  );
+  if (!hasUtf8BytesMisreadAsLatin1) {
+    return text;
+  }
+
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(
+      new Uint8Array(byteValues),
+    );
+  } catch {
+    return text;
+  }
+};
+
+const decodeJsonText = (value: unknown): unknown => {
+  if (typeof value === "string") {
+    return decodeMojibake(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(decodeJsonText);
+  }
+  if (isJsonObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        decodeMojibake(key),
+        decodeJsonText(item),
+      ]),
+    );
+  }
+  return value;
+};
+
 const formatTimestamp = (value: unknown) => {
   const timestamp =
     typeof value === "number"
@@ -585,7 +634,7 @@ export async function prepareInstagramExportPayload(
 
     try {
       payload[relativePath] = parseJsonPage(
-        JSON.parse(content),
+        decodeJsonText(JSON.parse(content)),
         fallbackTitle || "Instagram export",
         archiveEntries,
       );
@@ -634,7 +683,11 @@ export async function prepareInstagramExportPayload(
         let sanitizedContent: string;
         try {
           sanitizedContent = JSON.stringify(
-            maskJsonValues(JSON.parse(content), applyMasking, mediaMasks),
+            maskJsonValues(
+              decodeJsonText(JSON.parse(content)),
+              applyMasking,
+              mediaMasks,
+            ),
             null,
             2,
           );
