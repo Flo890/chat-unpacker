@@ -23,6 +23,7 @@ import type {
   InstagramPreviewBundle,
   InstagramPreviewMedia,
 } from "@/helpers/instagramExportHelpers";
+import { useLanguage, type TranslationKey } from "@/i18n";
 
 interface InstagramExportViewerProps {
   bundle: InstagramPreviewBundle;
@@ -38,21 +39,21 @@ const maskReasonOptions = [
   "Sensitive content",
 ];
 
-const categoryLabels: Record<string, string> = {
-  logged_information: "Logged information",
-  personal_information: "Personal information",
-  security_and_login_information: "Security and login information",
-  your_instagram_activity: "Your Instagram activity",
+const categoryLabelKeys: Record<string, TranslationKey> = {
+  logged_information: "loggedInformation",
+  personal_information: "personalInformation",
+  security_and_login_information: "securityInformation",
+  your_instagram_activity: "instagramActivity",
 };
 
-const excludedLabels = [
-  "Ads information",
-  "Apps and websites off Instagram",
-  "Connections",
-  "Preferences",
-  "Other past Instagram insights, such as reach and interactions",
-  "Other files in your Instagram activity media folder, including reposts, reels, stories, and profile photos",
-  "Other security and login information",
+const excludedLabelKeys: TranslationKey[] = [
+  "excludedAds",
+  "excludedApps",
+  "excludedConnections",
+  "excludedPreferences",
+  "excludedInsights",
+  "excludedMedia",
+  "excludedSecurity",
 ];
 
 const formatFileName = (path: string) =>
@@ -69,6 +70,7 @@ export const InstagramExportViewer = ({
   onMaskMedia,
   onUnmaskMedia,
 }: InstagramExportViewerProps) => {
+  const { t } = useLanguage();
   const [activeMedia, setActiveMedia] = useState<{
     key: string;
     url: string;
@@ -131,7 +133,7 @@ export const InstagramExportViewer = ({
         return;
       }
       if (!blob) {
-        throw new Error("The media file could not be found in the ZIP.");
+        throw new Error(t("mediaLoadErrorMissing"));
       }
 
       const typedBlob = new Blob([blob], { type: media.mimeType });
@@ -147,7 +149,7 @@ export const InstagramExportViewer = ({
           message:
             error instanceof Error
               ? error.message
-              : "The media file could not be loaded.",
+              : t("mediaLoadError"),
         });
       }
     } finally {
@@ -202,6 +204,12 @@ export const InstagramExportViewer = ({
     selectedMaskReason === "custom"
       ? customMaskReason.trim()
       : selectedMaskReason;
+  const localizedMaskReason = (reason: string) => {
+    if (reason === maskReasonOptions[0]) return t("maskReasonFace");
+    if (reason === maskReasonOptions[1]) return t("maskReasonPersonal");
+    if (reason === maskReasonOptions[2]) return t("maskReasonSensitive");
+    return reason;
+  };
 
   const pagesByCategory = Object.entries(payload).reduce<
     Record<string, Array<[string, (typeof payload)[string]]>>
@@ -216,18 +224,16 @@ export const InstagramExportViewer = ({
     <div className="space-y-6">
       <Card className="space-y-3 p-5">
         <h3 className="font-semibold text-foreground">
-          Not included in this preview
+          {t("previewNotIncludedTitle")}
         </h3>
         <p className="text-sm text-muted-foreground">
-          Only the selected JSON files and the media folder are retained. The
-          other listed export data is excluded from the preview and sanitized
-          ZIP.
+          {t("previewNotIncludedDescription")}
         </p>
         <ul className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
-          {excludedLabels.map((label) => (
-            <li key={label} className="flex gap-2">
+          {excludedLabelKeys.map((labelKey) => (
+            <li key={labelKey} className="flex gap-2">
               <span aria-hidden="true">•</span>
-              <span>{label}</span>
+              <span>{t(labelKey)}</span>
             </li>
           ))}
         </ul>
@@ -238,13 +244,17 @@ export const InstagramExportViewer = ({
           <div className="flex items-center gap-2">
             <FolderOpen className="h-5 w-5 text-primary" />
             <h3 className="text-lg font-semibold text-foreground">
-              {categoryLabels[category] ??
+              {categoryLabelKeys[category]
+                ? t(categoryLabelKeys[category])
+                :
                 category
                   .replace(/[_-]/g, " ")
                   .replace(/\b\w/g, (letter) => letter.toUpperCase())}
             </h3>
             <span className="text-sm text-muted-foreground">
-              {pages.length} {pages.length === 1 ? "page" : "pages"}
+              {t(pages.length === 1 ? "pageCountOne" : "pageCountMany", {
+                count: pages.length,
+              })}
             </span>
           </div>
 
@@ -265,8 +275,12 @@ export const InstagramExportViewer = ({
                     </span>
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {page.records.length}{" "}
-                    {page.records.length === 1 ? "section" : "sections"}
+                    {t(
+                      page.records.length === 1
+                        ? "sectionCountOne"
+                        : "sectionCountMany",
+                      { count: page.records.length },
+                    )}
                   </span>
                 </summary>
 
@@ -301,9 +315,12 @@ export const InstagramExportViewer = ({
                           {record.media && record.media.length > 0 && (
                             <div className="mt-4 space-y-3">
                               <p className="text-xs text-muted-foreground">
-                                {record.media.length} media{" "}
-                                {record.media.length === 1 ? "item" : "items"}.
-                                Only one can be displayed at a time.
+                                {t(
+                                  record.media.length === 1
+                                    ? "mediaCountOne"
+                                    : "mediaCountMany",
+                                  { count: record.media.length },
+                                )}
                               </p>
                               <div className="flex flex-wrap gap-2">
                                 {record.media.map((media, mediaIndex) => {
@@ -347,10 +364,15 @@ export const InstagramExportViewer = ({
                                         >
                                           <MediaIcon className="mr-2 h-4 w-4" />
                                           {isLoading
-                                            ? "Loading media..."
+                                            ? t("loadingMedia")
                                             : isActive
-                                              ? "Hide media"
-                                              : `Show ${media.type} ${mediaIndex + 1}`}
+                                              ? t("hideMedia")
+                                              : t(
+                                                  media.type === "image"
+                                                    ? "showImage"
+                                                    : "showVideo",
+                                                  { number: mediaIndex + 1 },
+                                                )}
                                         </Button>
                                       )}
                                       <Button
@@ -362,7 +384,9 @@ export const InstagramExportViewer = ({
                                           openMaskDialog(mediaKey, media)
                                         }
                                       >
-                                        {maskReason ? "Edit reason" : "Mask"}
+                                        {maskReason
+                                          ? t("editMaskReason")
+                                          : t("maskMedia")}
                                       </Button>
                                       {maskReason && (
                                         <Button
@@ -374,7 +398,7 @@ export const InstagramExportViewer = ({
                                             onUnmaskMedia(media.path)
                                           }
                                         >
-                                          Unmask
+                                          {t("unmaskMedia")}
                                         </Button>
                                       )}
                                     </div>
@@ -402,11 +426,13 @@ export const InstagramExportViewer = ({
                                   >
                                     <p className="font-medium text-foreground">
                                       {media.type === "image"
-                                        ? "Image masked"
-                                        : "Video masked"}
+                                        ? t("mediaImageMasked")
+                                        : t("mediaVideoMasked")}
                                     </p>
                                     <p className="mt-1 text-muted-foreground">
-                                      Reason: {reason}
+                                      {t("reasonLabel", {
+                                        reason: localizedMaskReason(reason),
+                                      })}
                                     </p>
                                   </div>
                                 );
@@ -417,7 +443,7 @@ export const InstagramExportViewer = ({
                                     {activeMedia.type === "image" ? (
                                       <img
                                         src={activeMedia.url}
-                                        alt="Instagram export media"
+                                        alt={t("mediaAlt")}
                                         loading="lazy"
                                         className="mx-auto max-h-96 max-w-full rounded object-contain"
                                       />
@@ -428,7 +454,7 @@ export const InstagramExportViewer = ({
                                         preload="none"
                                         className="mx-auto max-h-96 max-w-full"
                                       >
-                                        Your browser cannot play this video.
+                                        {t("browserCannotPlayVideo")}
                                       </video>
                                     )}
                                   </div>
@@ -440,7 +466,7 @@ export const InstagramExportViewer = ({
                     })
                   ) : (
                     <p className="text-sm text-muted-foreground">
-                      No readable text was found in this section.
+                      {t("noReadableText")}
                     </p>
                   )}
                 </div>
@@ -460,15 +486,22 @@ export const InstagramExportViewer = ({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              Mask this {maskDialogMedia?.media.type ?? "media"}
+              {t("maskImageTitle", {
+                type: t(
+                  maskDialogMedia?.media.type === "video"
+                    ? "video"
+                    : maskDialogMedia
+                      ? "image"
+                      : "media",
+                ),
+              })}
             </DialogTitle>
             <DialogDescription>
-              The original media will be omitted from the submission and
-              replaced with a placeholder and this reason.
+              {t("maskDialogDescription")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <Label htmlFor="mask-reason">Reason</Label>
+            <Label htmlFor="mask-reason">{t("maskReasonTitle")}</Label>
             <Select
               value={selectedMaskReason}
               onValueChange={setSelectedMaskReason}
@@ -479,21 +512,23 @@ export const InstagramExportViewer = ({
               <SelectContent>
                 {maskReasonOptions.map((reason) => (
                   <SelectItem key={reason} value={reason}>
-                    {reason}
+                    {localizedMaskReason(reason)}
                   </SelectItem>
                 ))}
-                <SelectItem value="custom">Custom reason</SelectItem>
+                <SelectItem value="custom">{t("maskReasonCustom")}</SelectItem>
               </SelectContent>
             </Select>
             {selectedMaskReason === "custom" && (
               <>
-                <Label htmlFor="custom-mask-reason">Custom reason</Label>
+                <Label htmlFor="custom-mask-reason">
+                  {t("maskReasonCustom")}
+                </Label>
                 <Textarea
                   id="custom-mask-reason"
                   autoFocus
                   value={customMaskReason}
                   onChange={(event) => setCustomMaskReason(event.target.value)}
-                  placeholder="Enter a reason..."
+                  placeholder={t("enterMaskReason")}
                   maxLength={500}
                 />
               </>
@@ -505,7 +540,7 @@ export const InstagramExportViewer = ({
               onClick={saveMediaMask}
               disabled={!dialogReason}
             >
-              Apply mask
+              {t("applyMask")}
             </Button>
           </DialogFooter>
         </DialogContent>

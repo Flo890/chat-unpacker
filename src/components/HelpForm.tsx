@@ -3,12 +3,14 @@ import { createRoot } from "react-dom/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "react-day-picker";
 import { getProlificReturnCode } from "@/vars";
+import { useLanguage } from "@/i18n";
 
 export const HelpForm = ({
   exportsource = "instagram",
 }: {
   exportsource?: string;
 }) => {
+  const { t } = useLanguage();
   const [helpData, setName] = useState("");
 
   function handleChange(e) {
@@ -63,11 +65,11 @@ export const HelpForm = ({
       }
 
       window.location.href = targetUrl;
-      alert("Please continue at: " + targetUrl);
+      alert(t("continueAt", { url: targetUrl }));
     } catch (error) {
       console.error("Error submitting data:", error);
       window.location.href = targetUrl;
-      alert("Please continue at: " + targetUrl);
+      alert(t("continueAt", { url: targetUrl }));
     }
   };
 
@@ -75,45 +77,31 @@ export const HelpForm = ({
     <Card className="p-6">
       <CardContent style={{ backgroundColor: "lightblue" }}>
         <h3 className="text-lg font-semibold text-foreground">
-          Help and Support
+          {t("helpTitle")}
         </h3>
         <p className="mb-4 text-sm">
-          {exportsource === "chatgpt" ? (
-            <>
-              If you face a problem and cannot continue with this ChatGPT Chat
-              Submission Tool, then please continue here. In the following you
-              will be able to state your issue and we will help you to submit
-              your ChatGPT data:
-            </>
-          ) : (
-            <>
-              If you face a problem and cannot continue with this Instagram
-              Export Tool, then please continue here. In the following you will
-              be able to state your issue and we will help you to submit your
-              Instagram data:
-            </>
-          )}
+          {exportsource === "chatgpt"
+            ? t("helpChatgptDescription")
+            : t("helpInstagramDescription")}
         </p>
         <p>
           <b>
-            If you still did not receive your{" "}
-            {exportsource === "chatgpt" ? "ChatGPT" : "Instagram"} export data:
-            Please briefly state it below, save this page's url{" "}
-            <a href="{window.location.href}">{window.location.href}</a> , submit
-            the form, and come back to this page as soon as you receive it.
-            Thank you for your contribution!
+            {t("helpMissingExport", {
+              source: exportsource === "chatgpt" ? "ChatGPT" : "Instagram",
+            })}{" "}
+            <a href={window.location.href}>{window.location.href}</a>
           </b>
         </p>
         <form onSubmit={handleHelpSubmit}>
           <label>
-            Please describe your issue:
+            {t("describeIssue")}
             <textarea
               //  type="text"
               value={helpData}
               onChange={handleChange}
             />
           </label>
-          <input type="submit" value="Submit and Continue" />
+          <input type="submit" value={t("submitAndContinue")} />
         </form>
       </CardContent>
     </Card>

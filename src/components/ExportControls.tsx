@@ -7,6 +7,7 @@ import { Download, FileJson, Send } from "lucide-react";
 import { ChatMessage } from "@/pages/Index";
 import { toast } from "sonner";
 import { getProlificReturnCode } from "@/vars";
+import { useLanguage } from "@/i18n";
 
 interface ExportControlsProps {
   chats: ChatMessage[];
@@ -19,6 +20,7 @@ export const ExportControls = ({
   applyMasking,
   allChatLength,
 }: ExportControlsProps) => {
+  const { t } = useLanguage();
   const [endpointUrl, setEndpointUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const prepareExportData = () => {
@@ -37,7 +39,7 @@ export const ExportControls = ({
 
   const handleExport = () => {
     if (chats.length === 0) {
-      toast.error("No conversations selected to export");
+      toast.error(t("noConversationsSelectedExport"));
       return;
     }
 
@@ -55,12 +57,12 @@ export const ExportControls = ({
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
-    toast.success("Export downloaded successfully");
+    toast.success(t("exportDownloaded"));
   };
 
   const handleSubmit = async () => {
     if (chats.length === 0) {
-      toast.error("No conversations selected to submit");
+      toast.error(t("noConversationsSelectedSubmit"));
       return;
     }
 
@@ -105,14 +107,14 @@ export const ExportControls = ({
 
       if (response.ok) {
         window.location.href = targetUrl;
-        toast.success("Data submitted successfully");
-        alert("Please go to: " + targetUrl);
+        toast.success(t("dataSubmitted"));
+        alert(t("continueAt", { url: targetUrl }));
       } else {
         throw new Error(`Server responded with ${response.status}`);
       }
     } catch (error) {
       console.error("Error submitting data:", error);
-      toast.error("Failed to submit data. Please try again.");
+      toast.error(t("submitFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -123,11 +125,11 @@ export const ExportControls = ({
       <div className="space-y-4">
         <div className="space-y-2">
           <h3 className="text-lg font-semibold text-foreground">
-            Complete Submission: Transmit Data
+            {t("submittingDataTitle")}
           </h3>
 
           <p className="mb-4 text-sm text-muted-foreground">
-            Please click here to submit the data and continue in the study.
+            {t("submittingDataDescription")}
           </p>
         </div>
 
@@ -140,12 +142,12 @@ export const ExportControls = ({
           {isSubmitting ? (
             <>
               <Send className="mr-2 h-4 w-4 animate-pulse" />
-              Submitting...
+              {t("submitting")}
             </>
           ) : (
             <>
               <Send className="mr-2 h-4 w-4" />
-              Submit Data
+              {t("submitData")}
             </>
           )}
         </Button>

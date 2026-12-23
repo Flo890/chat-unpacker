@@ -15,6 +15,7 @@ import {
 import type { InstagramPreviewBundle } from "@/helpers/instagramExportHelpers";
 import { Download, Send } from "lucide-react";
 import { toast } from "sonner";
+import { useLanguage } from "@/i18n";
 
 interface InstagramExportControlsProps {
   bundle: InstagramPreviewBundle;
@@ -29,6 +30,7 @@ export const InstagramExportControls = ({
   applyMasking,
   onClearMediaMasks,
 }: InstagramExportControlsProps) => {
+  const { t } = useLanguage();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmationOpen, setIsConfirmationOpen] = useState(false);
   const maskedMediaCount = Object.values(mediaMasks).filter((reason) =>
@@ -46,13 +48,13 @@ export const InstagramExportControls = ({
       anchor.click();
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
-      toast.success("Sanitized Instagram ZIP downloaded");
+      toast.success(t("sanitizedZipDownloaded"));
     } catch (error) {
       console.error("Error building sanitized Instagram ZIP:", error);
       toast.error(
         error instanceof Error
-          ? `Could not build sanitized ZIP: ${error.message}`
-          : "Could not build sanitized ZIP.",
+          ? t("sanitizedZipBuildError", { error: error.message })
+          : t("sanitizedZipBuildErrorGeneric"),
       );
     }
   };
@@ -86,13 +88,13 @@ export const InstagramExportControls = ({
         throw new Error(`Server responded with ${response.status}`);
       }
 
-      toast.success("Sanitized Instagram ZIP submitted successfully");
+      toast.success(t("sanitizedZipSubmitted"));
     } catch (error) {
       console.error("Error submitting Instagram data:", error);
       toast.error(
         error instanceof Error
-          ? `Failed to submit Instagram ZIP: ${error.message}`
-          : "Failed to submit Instagram ZIP.",
+          ? t("sanitizedZipSubmitError", { error: error.message })
+          : t("sanitizedZipSubmitErrorGeneric"),
       );
     } finally {
       setIsSubmitting(false);
@@ -107,10 +109,12 @@ export const InstagramExportControls = ({
             variant={maskedMediaCount > 0 ? "destructive" : "secondary"}
             aria-live="polite"
           >
-            {maskedMediaCount}{" "}
-            {maskedMediaCount === 1
-              ? "media item masked"
-              : "media items masked"}
+            {t(
+              maskedMediaCount === 1
+                ? "maskedMediaCountOne"
+                : "maskedMediaCountMany",
+              { count: maskedMediaCount },
+            )}
           </Badge>
           <Button
             type="button"
@@ -119,22 +123,20 @@ export const InstagramExportControls = ({
             onClick={onClearMediaMasks}
             disabled={maskedMediaCount === 0}
           >
-            Unmask all
+            {t("unmaskAll")}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Masked media will not be included in the submitted ZIP.
+          {t("maskedMediaDescription")}
         </p>
       </Card>
       <Card className="space-y-4 p-6">
         <div className="space-y-1">
           <h3 className="text-lg font-semibold text-foreground">
-            Instagram ZIP export
+            {t("instagramZipExport")}
           </h3>
           <p className="text-sm text-muted-foreground">
-            Preserves the included ZIP structure. Unmasked files remain intact;
-            masked media files are removed and their references are replaced
-            with reason placeholders.
+            {t("instagramZipDescription")}
           </p>
         </div>
         <Button
@@ -144,7 +146,7 @@ export const InstagramExportControls = ({
           onClick={handleDownload}
         >
           <Download className="mr-2 h-4 w-4" />
-          Download sanitized ZIP
+          {t("downloadSanitizedZip")}
         </Button>
         <Button
           type="button"
@@ -153,7 +155,7 @@ export const InstagramExportControls = ({
           disabled={isSubmitting}
         >
           <Send className="mr-2 h-4 w-4" />
-          {isSubmitting ? "Submitting..." : "Submit sanitized ZIP"}
+          {isSubmitting ? t("submitting") : t("submitSanitizedZip")}
         </Button>
       </Card>
       <AlertDialog
@@ -163,22 +165,21 @@ export const InstagramExportControls = ({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Confirm Instagram data submission
+              {t("confirmInstagramSubmission")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Submit the sanitized Instagram ZIP? Masked media files will not be
-              shared; their references will be replaced with placeholders.
+              {t("confirmSanitizedZip")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isSubmitting}>
-              Cancel
+              {t("cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={isSubmitting}
               onClick={() => void handleSubmit()}
             >
-              Confirm submission
+              {t("confirmSubmission")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

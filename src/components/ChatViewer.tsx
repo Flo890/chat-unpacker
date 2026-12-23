@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { MessageSquare, User, Bot, EyeOff } from "lucide-react";
 import { ChatMessage } from "@/pages/Index";
 import { toast } from "sonner";
+import { useLanguage } from "@/i18n";
 
 interface ChatViewerProps {
   chats: ChatMessage[];
@@ -17,6 +18,7 @@ interface ChatViewerProps {
 }
 
 export const ChatViewer = ({ chats, onToggleChat, onToggleAll, applyMasking, onAddMaskedWord }: ChatViewerProps) => {
+  const { t } = useLanguage();
   const allSelected = chats.every(chat => chat.selected);
   const someSelected = chats.some(chat => chat.selected);
   const [selectedText, setSelectedText] = useState("");
@@ -57,7 +59,7 @@ export const ChatViewer = ({ chats, onToggleChat, onToggleAll, applyMasking, onA
   const handleMaskSelection = () => {
     if (selectedText) {
       onAddMaskedWord(selectedText);
-      toast.success(`"${selectedText}" added to masked words`);
+      toast.success(t("selectedTextMasked", { text: selectedText }));
       window.getSelection()?.removeAllRanges();
       setSelectedText("");
       setSelectionPosition(null);
@@ -94,14 +96,18 @@ export const ChatViewer = ({ chats, onToggleChat, onToggleAll, applyMasking, onA
             className="shadow-lg"
           >
             <EyeOff className="mr-2 h-4 w-4" />
-            Mask "{selectedText.length > 20 ? selectedText.substring(0, 20) + '...' : selectedText}"
+            {t("maskSelectedText", {
+              text: selectedText.length > 20
+                ? selectedText.substring(0, 20) + "..."
+                : selectedText,
+            })}
           </Button>
         </div>
       )}
 
       <Card className="p-6">
       <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-foreground">Conversations</h3>
+        <h3 className="text-lg font-semibold text-foreground">{t("conversations")}</h3>
         <div className="flex gap-2">
           <Button
             variant="outline"
@@ -109,15 +115,13 @@ export const ChatViewer = ({ chats, onToggleChat, onToggleAll, applyMasking, onA
             onClick={() => onToggleAll(true)}
             disabled={allSelected}
           >
-            Select All
+            {t("selectAll")}
           </Button>
         </div>
       </div>
 
       <p className="mb-4 text-sm text-muted-foreground">
-        In the following, you can review the chats included in your history. Before submitting them to the researchers, please check whether there is any personal data that I identifies you (e.g., names) and mask them.
-        You can double click on a word and select "Mask" to hide all occurances of that word.
-        Please hide personal information such as names, phone numbers, email addresses (Hiding names of publicly known people, such as politicians, is not necessary) 
+        {t("chatReviewInstructions")}
       </p>      
 
       <ScrollArea className="h-[600px] pr-4">
@@ -141,7 +145,12 @@ export const ChatViewer = ({ chats, onToggleChat, onToggleAll, applyMasking, onA
                     <MessageSquare className="h-4 w-4 text-primary" />
                     <h4 className="font-medium text-foreground">{chat.title}</h4>
                     <Badge variant="secondary" className="ml-auto">
-                      {chat.messages.length} messages
+                      {t(
+                        chat.messages.length === 1
+                          ? "messageCountOne"
+                          : "messageCountMany",
+                        { count: chat.messages.length },
+                      )}
                     </Badge>
                   </div>
                   
@@ -171,10 +180,11 @@ export const ChatViewer = ({ chats, onToggleChat, onToggleAll, applyMasking, onA
                         onClick={() => toggleExpanded(chat.id)}
                         className="text-xs text-primary hover:underline font-medium"
                       >
-                        {expandedChats.has(chat.id) 
-                          ? "Show less" 
-                          : `+ ${chat.messages.length - 3} more messages`
-                        }
+                        {expandedChats.has(chat.id)
+                          ? t("showLess")
+                          : t("showMoreMessages", {
+                              count: chat.messages.length - 3,
+                            })}
                       </button>
                     )}
                   </div>

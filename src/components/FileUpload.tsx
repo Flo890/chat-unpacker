@@ -3,6 +3,7 @@ import { useDropzone } from "react-dropzone";
 import { Upload, FileArchive } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { ExportSource } from "@/vars";
+import { useLanguage } from "@/i18n";
 
 interface FileUploadProps {
   onFileUpload: (file: File) => void;
@@ -15,6 +16,7 @@ export const FileUpload = ({
   isLoading,
   source,
 }: FileUploadProps) => {
+  const { t } = useLanguage();
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
       onFileUpload(acceptedFiles[0]);
@@ -36,31 +38,37 @@ export const FileUpload = ({
     <Card className="p-6">
       {source === "chatgpt" ? (
         <>
-          <h3 className="text-lg font-semibold text-foreground">1. Go to ChatGPT to export your chat history</h3>
+          <h3 className="text-lg font-semibold text-foreground">{t("uploadChatgptStep1")}</h3>
           <p className="mb-4 text-sm">
-            Please go to your ChatGPT account, click on <i>Settings</i>, then <i>Data Controls</i>, and <i>Export Data</i>. Click on the <i>Export</i> button.
-            This link directly brings you there: <a href="https://chatgpt.com/#settings/DataControls" target="_blank" rel="noreferrer"><u>https://chatgpt.com/#settings/DataControls</u></a>
+            {t("uploadChatgptInstructions")}{" "}
+            <a href="https://chatgpt.com/#settings/DataControls" target="_blank" rel="noreferrer">
+              <u>{t("uploadChatgptLink")}</u>
+            </a>
           </p>
-          <h3 className="text-lg font-semibold text-foreground">2. Check your emails - download the file</h3>
+          <h3 className="text-lg font-semibold text-foreground">{t("uploadChatgptStep2")}</h3>
           <p className="mb-4 text-sm">
-            You will then receive an email with a link to download your ChatGPT history file.
+            {t("uploadChatgptEmailInstructions")}
           </p>
           <video src="expl_videos/chatgpt_instr_merged.mp4" width="50%" autoPlay muted loop></video>
         </>
       ) : (
         <>
-          <h3 className="text-lg font-semibold text-foreground">1. Export your Instagram information</h3>
+          <h3 className="text-lg font-semibold text-foreground">{t("uploadInstagramStep1")}</h3>
           <p className="mb-4 text-sm">
-            Request your Instagram information in JSON format, then download the ZIP file and keep it intact. Only selected JSON files and the media folder are used.
+            {t("uploadInstagramInstructions")}
           </p>
         </>
       )}
       <br />
       <h3 className="text-lg font-semibold text-foreground">
-        {source === "instagram" ? "2." : "3."} Upload the downloaded ZIP file here
+        {source === "instagram"
+          ? t("uploadStepInstagram")
+          : t("uploadStepChatgpt")}
       </h3>
       <p className="mb-4 text-sm">
-        Drag and drop or select your {source === "instagram" ? "Instagram" : "ChatGPT"} export ZIP file:
+        {source === "instagram"
+          ? t("uploadPromptInstagram")
+          : t("uploadPromptChatgpt")}
       </p>
    
       </Card>
@@ -81,8 +89,8 @@ export const FileUpload = ({
             <>
               <FileArchive className="h-16 w-16 animate-pulse text-primary" />
               <div>
-                <p className="text-lg font-semibold text-foreground">Processing ZIP file...</p>
-                <p className="text-sm text-muted-foreground">This may take a moment</p>
+                <p className="text-lg font-semibold text-foreground">{t("uploadLoading")}</p>
+                <p className="text-sm text-muted-foreground">{t("uploadLoadingHint")}</p>
               </div>
             </>
           ) : (
@@ -93,16 +101,22 @@ export const FileUpload = ({
               
               <div>
                 <p className="mb-1 text-lg font-semibold text-foreground">
-                  {isDragActive ? 'Drop your ZIP file here' : `Upload ${source === "instagram" ? "Instagram" : "ChatGPT"} Export`}
+                  {isDragActive
+                    ? t("uploadDropHere")
+                    : source === "instagram"
+                      ? t("uploadInstagramButton")
+                      : t("uploadChatgptButton")}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Drag & drop or click to select your ZIP file
+                  {t("uploadSelectHint")}
                 </p>
               </div>
               
               <div className="mt-2 rounded-lg bg-muted px-4 py-2">
                 <p className="text-xs text-muted-foreground">
-                  Supports {source === "instagram" ? "Instagram" : "ChatGPT"} personal data export ZIP files
+                  {source === "instagram"
+                    ? t("uploadSupportsInstagram")
+                    : t("uploadSupportsChatgpt")}
                 </p>
               </div>
             </>

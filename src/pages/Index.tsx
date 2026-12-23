@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileUpload } from "@/components/FileUpload";
 import { ChatViewer } from "@/components/ChatViewer";
 import { MaskingControls } from "@/components/MaskingControls";
@@ -12,6 +12,7 @@ import type { InstagramPreviewBundle } from "@/helpers/instagramExportHelpers";
 import { InstagramExportViewer } from "@/components/InstagramExportViewer";
 import { InstagramExportControls } from "@/components/InstagramExportControls";
 import { EXPORT_SOURCE } from "@/vars";
+import { useLanguage } from "@/i18n";
 
 export interface ChatMessage {
   id: string;
@@ -25,6 +26,7 @@ export interface ChatMessage {
 }
 
 const Index = () => {
+  const { language, setLanguage, t } = useLanguage();
   const [chats, setChats] = useState<ChatMessage[]>([]);
   const [maskedWords, setMaskedWords] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -35,20 +37,25 @@ const Index = () => {
     Record<string, string>
   >({});
 
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.title = t(
+      EXPORT_SOURCE === "instagram" ? "appTitleInstagram" : "appTitleChatgpt",
+    );
+  }, [language, t]);
+
   const handleFileUpload = async (file: File) => {
     setIsLoading(true);
     try {
       // Validate file is actually a ZIP
       if (!file.name.endsWith(".zip")) {
-        throw new Error("Please upload a ZIP file");
+        throw new Error(t("uploadFailedZip"));
       }
 
       if (EXPORT_SOURCE === "instagram") {
         const bundle = await prepareInstagramExportPayload(file);
         if (Object.keys(bundle.pages).length === 0) {
-          throw new Error(
-            "No supported Instagram JSON files found in the ZIP. Please upload the JSON-format Instagram export.",
-          );
+          throw new Error(t("uploadNoInstagramJson"));
         }
         setInstagramPayload(bundle);
         return;
@@ -58,9 +65,7 @@ const Index = () => {
       const zip = new JSZip();
       const contents = await zip.loadAsync(file).catch((err) => {
         console.error("ZIP load error:", err);
-        throw new Error(
-          "Invalid or corrupted ZIP file. Please re-download your ChatGPT export and try again.",
-        );
+        throw new Error(t("uploadInvalidZip"));
       });
 
       const chatFiles: ChatMessage[] = [];
@@ -203,20 +208,18 @@ const Index = () => {
       console.log("Successfully processed", chatFiles.length, "conversations");
 
       if (chatFiles.length === 0) {
-        throw new Error(
-          "No ChatGPT conversations found in ZIP file. Please make sure you exported your data correctly from ChatGPT.",
-        );
+        throw new Error(t("uploadNoChatgptConversations"));
       }
 
       setChats(chatFiles);
     } catch (error) {
       const errorMessage =
-        error instanceof Error ? error.message : "Unknown error occurred";
+        error instanceof Error ? error.message : t("unknownError");
       console.error("Error processing ZIP file:", errorMessage, error);
 
       // Show error to user
       alert(
-        `Upload failed: ${errorMessage}\n\nPlease check the console for more details or contact support if the issue persists.`,
+        `${t("uploadFailedTitle", { error: errorMessage })}\n\n${t("uploadFailedHelp")}`,
       );
 
       const endpointUrl = "/submit";
@@ -319,28 +322,41 @@ const Index = () => {
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
         <div className="container mx-auto px-4 py-6">
-          <div className="flex items-center gap-3">
-            <FileText className="h-8 w-8 text-primary" />
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">
-                {EXPORT_SOURCE === "instagram"
-                  ? "Instagram Data Export"
-                  : "ChatGPT Chat Submission"}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {EXPORT_SOURCE === "instagram"
-                  ? "Review the files included in your Instagram data export"
-                  : "View, filter, and anonymize your chat history for the data donation"}
-              </p>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <FileText className="h-8 w-8 text-primary" />
+              <div>
+                <h1 className="text-2xl font-bold text-foreground">
+                  {EXPORT_SOURCE === "instagram"
+                    ? t("appTitleInstagram")
+                    : t("appTitleChatgpt")}
+                </h1>
+                <p className="text-sm text-muted-foreground">
+                  {EXPORT_SOURCE === "instagram"
+                    ? t("appSubtitleInstagram")
+                    : t("appSubtitleChatgpt")}
+                </p>
+              </div>
             </div>
-          </div>
-          <div
-            className="helpbox"
-            onClick={() => {
-              setHelpvisible(!isHelpVisible);
-            }}
-          >
-            <p>Help</p>
+            <div className="flex items-center gap-3">
+              <div
+                className="helpbox cursor-pointer"
+                onClick={() => {
+                  setHelpvisible(!isHelpVisible);
+                }}
+              >
+                <p className="text-right">{t("helpButton")}</p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={t("languageSwitch")}
+                onClick={() => setLanguage(language === "en" ? "de" : "en")}
+              >
+                {language === "en" ? t("languageGerman") : t("languageEnglish")}
+              </Button>
+            </div>
           </div>
         </div>
       </header>
@@ -355,15 +371,17 @@ const Index = () => {
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <h2 className="text-xl font-semibold text-foreground">
-                  Instagram export overview
+                  {t("instagramOverview")}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  {instagramFileCount} files and {instagramRecordCount} sections
-                  included in the preview
+                  {t("instagramFileCount", {
+                    count: instagramFileCount,
+                    sections: instagramRecordCount,
+                  })}
                 </p>
               </div>
               <Button variant="outline" onClick={reset}>
-                Load Different File
+                {t("loadDifferentFile")}
               </Button>
             </div>
             <div className="grid gap-6 lg:grid-cols-3">
@@ -407,8 +425,8 @@ const Index = () => {
                 }}
               >
                 {EXPORT_SOURCE === "instagram"
-                  ? "I need help with my Instagram data export"
-                  : "I did not receive my ChatGPT export file yet"}
+                  ? t("helpInstagram")
+                  : t("helpChatgpt")}
               </Button>
             </div>
           </div>
@@ -417,15 +435,18 @@ const Index = () => {
             <div className="flex items-center justify-between">
               <div className="space-y-1">
                 <h2 className="text-xl font-semibold text-foreground">
-                  {chats.length} conversation{chats.length !== 1 ? "s" : ""}{" "}
-                  loaded
+                  {t(chats.length === 1 ? "chatCountOne" : "chatCountMany", {
+                    count: chats.length,
+                  })}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  {chats.filter((c) => c.selected).length} selected
+                  {t("selectedCount", {
+                    count: chats.filter((c) => c.selected).length,
+                  })}
                 </p>
               </div>
               <Button variant="outline" onClick={reset}>
-                Load Different File
+                {t("loadDifferentFile")}
               </Button>
             </div>
 
