@@ -4,14 +4,22 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Plus, X, Eye, EyeOff } from "lucide-react";
+import { useLanguage } from "@/i18n";
 
 interface MaskingControlsProps {
   maskedWords: string[];
   onAddWord: (word: string) => void;
   onRemoveWord: (word: string) => void;
+  sticky?: boolean;
 }
 
-export const MaskingControls = ({ maskedWords, onAddWord, onRemoveWord }: MaskingControlsProps) => {
+export const MaskingControls = ({
+  maskedWords,
+  onAddWord,
+  onRemoveWord,
+  sticky = true,
+}: MaskingControlsProps) => {
+  const { t } = useLanguage();
   const [newWord, setNewWord] = useState("");
 
   const handleAdd = () => {
@@ -22,25 +30,27 @@ export const MaskingControls = ({ maskedWords, onAddWord, onRemoveWord }: Maskin
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === "Enter") {
       handleAdd();
     }
   };
 
   return (
-    <Card className="p-6">
+    <Card className={sticky ? "p-6 lg:sticky lg:top-6 lg:self-start" : "p-6"}>
       <div className="mb-4 flex items-center gap-2">
         <EyeOff className="h-5 w-5 text-primary" />
-        <h3 className="text-lg font-semibold text-foreground">Word Masking</h3>
+        <h3 className="text-lg font-semibold text-foreground">
+          {t("wordMasking")}
+        </h3>
       </div>
 
       <p className="mb-4 text-sm text-muted-foreground">
-        Add words or phrases to mask in your conversations. They'll be replaced with █ characters.
+        {t("wordMaskingDescription")}
       </p>
 
       <div className="mb-4 flex gap-2">
         <Input
-          placeholder="Enter word to mask..."
+          placeholder={t("enterWordToMask")}
           value={newWord}
           onChange={(e) => setNewWord(e.target.value)}
           onKeyPress={handleKeyPress}
@@ -54,7 +64,12 @@ export const MaskingControls = ({ maskedWords, onAddWord, onRemoveWord }: Maskin
       {maskedWords.length > 0 ? (
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">
-            {maskedWords.length} word{maskedWords.length !== 1 ? 's' : ''} masked
+            {t(
+              maskedWords.length === 1
+                ? "maskedWordCountOne"
+                : "maskedWordCountMany",
+              { count: maskedWords.length },
+            )}
           </p>
           <div className="flex flex-wrap gap-2">
             {maskedWords.map((word) => (
@@ -73,7 +88,7 @@ export const MaskingControls = ({ maskedWords, onAddWord, onRemoveWord }: Maskin
         </div>
       ) : (
         <div className="rounded-lg border border-dashed border-border p-4 text-center">
-          <p className="text-sm text-muted-foreground">No words masked yet</p>
+          <p className="text-sm text-muted-foreground">{t("noWordsMasked")}</p>
         </div>
       )}
     </Card>
