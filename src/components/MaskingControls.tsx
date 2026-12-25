@@ -30,20 +30,18 @@ export const MaskingControls = ({
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === "Enter") {
       handleAdd();
     }
   };
 
   return (
-    <Card
-      className={
-        sticky ? "p-6 lg:sticky lg:top-6 lg:self-start" : "p-6"
-      }
-    >
+    <Card className={sticky ? "p-6 lg:sticky lg:top-6 lg:self-start" : "p-6"}>
       <div className="mb-4 flex items-center gap-2">
         <EyeOff className="h-5 w-5 text-primary" />
-        <h3 className="text-lg font-semibold text-foreground">{t("wordMasking")}</h3>
+        <h3 className="text-lg font-semibold text-foreground">
+          {t("wordMasking")}
+        </h3>
       </div>
 
       <p className="mb-4 text-sm text-muted-foreground">

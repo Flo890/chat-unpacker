@@ -4,12 +4,15 @@ export interface InstagramPreviewRecord {
   heading?: string;
   lines: string[];
   media?: InstagramPreviewMedia[];
+  rawJson?: string;
 }
 
 export interface InstagramPreviewMedia {
   path: string;
   type: "image" | "video";
   mimeType: string;
+  available: boolean;
+  caption?: string;
 }
 
 export interface InstagramPreviewBundle {
@@ -18,6 +21,7 @@ export interface InstagramPreviewBundle {
   buildSanitizedArchive: (
     mediaMasks: Record<string, string>,
     applyMasking: (text: string) => string,
+    editedImages: Record<string, Blob>,
   ) => Promise<Blob>;
 }
 
@@ -98,6 +102,17 @@ const isAllowedActivityPostsPath = (path: string) =>
   path.toLowerCase() === primaryActivityPosts ||
   path.toLowerCase() === fallbackActivityPosts;
 
+const isReviewPage = (path: string) => {
+  const normalized = path.toLowerCase();
+  return (
+    isAllowedActivityPostsPath(normalized) ||
+    normalized === personalInformationFile ||
+    /^logged_information\/past_instagram_insights\/(?:posts|stories|reels)(?:\.json|\/.+\.json)$/.test(
+      normalized,
+    )
+  );
+};
+
 const getMediaType = (
   path: string,
 ): InstagramPreviewMedia["type"] | undefined => {
@@ -166,9 +181,18 @@ const extractJsonMedia = (
       if (key.toLowerCase() === "uri" && typeof child === "string") {
         const path = normalizeMediaReference(child);
         const type = path ? getMediaType(path) : undefined;
-        if (path && type && archiveEntries.has(path) && !seen.has(path)) {
+        if (path && type && !seen.has(path)) {
           seen.add(path);
-          media.push({ path, type, mimeType: getMimeType(path) });
+          media.push({
+            path,
+            type,
+            mimeType: getMimeType(path),
+            available: archiveEntries.has(path),
+            caption:
+              isJsonObject(item) && typeof item.title === "string"
+                ? item.title
+                : undefined,
+          });
         }
       }
       visit(child);
@@ -493,6 +517,7 @@ const parseJsonRecords = (
   value: unknown,
   title: string,
   archiveEntries: Map<string, JSZip.JSZipObject>,
+  includeRaw: boolean,
 ): InstagramPreviewRecord[] => {
   if (Array.isArray(value)) {
     return value.map((item, index) => {
@@ -501,6 +526,7 @@ const parseJsonRecords = (
         heading,
         lines: getRecordLines(item, heading),
         media: extractJsonMedia(item, archiveEntries),
+        rawJson: includeRaw ? JSON.stringify(item, null, 2) : undefined,
       };
     });
   }
@@ -508,7 +534,7 @@ const parseJsonRecords = (
   if (isJsonObject(value)) {
     const entries = Object.entries(value);
     if (entries.length === 1 && Array.isArray(entries[0][1])) {
-      return parseJsonRecords(entries[0][1], title, archiveEntries);
+      return parseJsonRecords(entries[0][1], title, archiveEntries, includeRaw);
     }
     return entries.map(([key, item]) => {
       if (Array.isArray(item)) {
@@ -518,12 +544,14 @@ const parseJsonRecords = (
             getRecordLines(entry, getRecordHeading(entry, key, entryIndex)),
           ),
           media: extractJsonMedia(item, archiveEntries),
+          rawJson: includeRaw ? JSON.stringify(item, null, 2) : undefined,
         };
       }
       return {
         heading: key.replace(/[_-]/g, " "),
         lines: getRecordLines(item),
         media: extractJsonMedia(item, archiveEntries),
+        rawJson: includeRaw ? JSON.stringify(item, null, 2) : undefined,
       };
     });
   }
@@ -533,6 +561,7 @@ const parseJsonRecords = (
       heading: title,
       lines: getRecordLines(value),
       media: extractJsonMedia(value, archiveEntries),
+      rawJson: includeRaw ? JSON.stringify(value, null, 2) : undefined,
     },
   ];
 };
@@ -541,15 +570,17 @@ const parseJsonPage = (
   data: unknown,
   title: string,
   archiveEntries: Map<string, JSZip.JSZipObject>,
+  includeRaw: boolean,
 ): InstagramPreviewPage => ({
   title,
-  records: parseJsonRecords(data, title, archiveEntries),
+  records: parseJsonRecords(data, title, archiveEntries, includeRaw),
 });
 
 const maskJsonValues = (
   value: unknown,
   applyMasking: (text: string) => string,
   mediaMasks: Record<string, string>,
+  retainedMedia: Set<string>,
 ): unknown => {
   if (typeof value === "string") {
     const mediaPath = normalizeMediaReference(value);
@@ -558,16 +589,21 @@ const maskJsonValues = (
       const type = getMediaType(mediaPath);
       return `[${type === "video" ? "Video" : "Image"} masked: ${maskReason}]`;
     }
+    if (mediaPath && !retainedMedia.has(mediaPath)) {
+      return "[Media excluded: not included in the review]";
+    }
     return applyMasking(value);
   }
   if (Array.isArray(value)) {
-    return value.map((item) => maskJsonValues(item, applyMasking, mediaMasks));
+    return value.map((item) =>
+      maskJsonValues(item, applyMasking, mediaMasks, retainedMedia),
+    );
   }
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         applyMasking(key),
-        maskJsonValues(item, applyMasking, mediaMasks),
+        maskJsonValues(item, applyMasking, mediaMasks, retainedMedia),
       ]),
     );
   }
@@ -637,7 +673,13 @@ export async function prepareInstagramExportPayload(
         decodeJsonText(JSON.parse(content)),
         fallbackTitle || "Instagram export",
         archiveEntries,
+        isReviewPage(relativePath),
       );
+      if (!isReviewPage(relativePath)) {
+        payload[relativePath].records.forEach((record) => {
+          record.media = [];
+        });
+      }
     } catch (error) {
       const reason = error instanceof Error ? `: ${error.message}` : "";
       throw new Error(
@@ -652,9 +694,25 @@ export async function prepareInstagramExportPayload(
       const entry = archiveEntries.get(path);
       return entry ? entry.async("blob") : null;
     },
-    buildSanitizedArchive: async (mediaMasks, applyMasking) => {
+    buildSanitizedArchive: async (mediaMasks, applyMasking, editedImages) => {
       const sanitizedZip = await JSZip.loadAsync(file);
-      const retainedArchivePaths = new Set(archivePathByRelativePath.values());
+      const retainedMedia = new Set(
+        Object.values(payload).flatMap((page) =>
+          page.records.flatMap((record) =>
+            (record.media ?? [])
+              .filter((media) => media.available)
+              .map((media) => media.path),
+          ),
+        ),
+      );
+      const retainedArchivePaths = new Set(
+        Array.from(archivePathByRelativePath)
+          .filter(
+            ([path]) =>
+              !isPathWithinFolder(path, "media") || retainedMedia.has(path),
+          )
+          .map(([, archivePath]) => archivePath),
+      );
 
       for (const [archivePath, entry] of Object.entries(sanitizedZip.files)) {
         const keepDirectory =
@@ -671,7 +729,7 @@ export async function prepareInstagramExportPayload(
 
       for (const [relativePath, archivePath] of archivePathByRelativePath) {
         const entry = zip.files[archivePath];
-        if (!entry || entry.dir) {
+        if (!entry || entry.dir || !retainedArchivePaths.has(archivePath)) {
           continue;
         }
         const extension = relativePath.split(".").pop()?.toLowerCase();
@@ -687,6 +745,7 @@ export async function prepareInstagramExportPayload(
               decodeJsonText(JSON.parse(content)),
               applyMasking,
               mediaMasks,
+              retainedMedia,
             ),
             null,
             2,
@@ -699,6 +758,20 @@ export async function prepareInstagramExportPayload(
         }
 
         sanitizedZip.file(archivePath, sanitizedContent, { date: entry.date });
+      }
+
+      for (const [relativePath, image] of Object.entries(editedImages)) {
+        const archivePath = archivePathByRelativePath.get(relativePath);
+        const entry = archivePath ? zip.files[archivePath] : undefined;
+        if (!archivePath || !entry || !retainedMedia.has(relativePath)) {
+          throw new Error(`Could not replace edited image "${relativePath}"`);
+        }
+        if (image.type !== getMimeType(relativePath) || image.size === 0) {
+          throw new Error(`Invalid edited image "${relativePath}"`);
+        }
+        sanitizedZip.file(archivePath, await image.arrayBuffer(), {
+          date: entry.date,
+        });
       }
 
       for (const [relativePath, reason] of Object.entries(mediaMasks)) {

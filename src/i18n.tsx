@@ -23,7 +23,7 @@ const english = {
     "You will receive an email with a link to download your ChatGPT history file.",
   uploadInstagramStep1: "1. Export your Instagram information",
   uploadInstagramInstructions:
-    "Request your Instagram information in JSON format, then download the ZIP file and keep it intact. Only selected JSON files and the media folder are used.",
+    "Request your Instagram information in JSON format, then download the ZIP file and keep it intact. Only selected JSON files and reviewable media are used.",
   uploadStepChatgpt: "3. Upload the downloaded ZIP file here",
   uploadStepInstagram: "2. Upload the downloaded ZIP file here",
   uploadPromptChatgpt: "Drag and drop or select your ChatGPT export ZIP file:",
@@ -97,7 +97,7 @@ const english = {
   returnHome: "Return to Home",
   previewNotIncludedTitle: "Not included in this preview",
   previewNotIncludedDescription:
-    "Only the selected JSON files and the media folder are retained. The other listed export data is excluded from the preview and sanitized ZIP.",
+    "Only selected JSON files and media associated with the reviewable views are retained. Other media and the listed export data are excluded from the sanitized ZIP.",
   excludedAds: "Ads information",
   excludedApps: "Apps and websites off Instagram",
   excludedConnections: "Connections",
@@ -152,7 +152,7 @@ const english = {
     "Masked media will not be included in the submitted ZIP.",
   instagramZipExport: "Instagram ZIP export",
   instagramZipDescription:
-    "Preserves the included ZIP structure. Unmasked files remain intact; masked media files are removed and their references are replaced with reason placeholders.",
+    "Edited images replace their originals. Excluded and unassociated media are removed. The developer download is available before review is complete.",
   downloadSanitizedZip: "Download sanitized ZIP",
   submitSanitizedZip: "Submit sanitized ZIP",
   sanitizedZipDownloaded: "Sanitized Instagram ZIP downloaded",
@@ -166,6 +166,56 @@ const english = {
   sanitizedZipSubmitted: "Sanitized Instagram ZIP submitted successfully",
   sanitizedZipSubmitError: "Failed to submit Instagram ZIP: {error}",
   sanitizedZipSubmitErrorGeneric: "Failed to submit Instagram ZIP.",
+  reviewOpenMedia: "Review {count} media item(s)",
+  reviewComplete: "Review complete",
+  reviewIncomplete: "Review required",
+  reviewTitle: "Media review",
+  reviewDescription:
+    "Review each image and mask faces and other identifying details. This happens locally in your browser.",
+  reviewPostQuestion:
+    "Are other people besides you and your own children recognizable or named in this post?",
+  reviewYes: "Yes",
+  reviewNo: "No",
+  reviewTextConfirmed:
+    "I have masked names of other people using word masking and reviewed all affected images.",
+  reviewTextInstructions:
+    "Mask names using word masking. Expand the JSON data to inspect fields omitted from the summary.",
+  reviewRawData: "Show complete JSON data",
+  reviewAddWord: "Mask word",
+  reviewImageQuestion:
+    "Are other people besides you and your own children recognizable in this image?",
+  reviewImageNeedsEdit: "Edit this image or exclude it before submitting.",
+  reviewImageEdited: "Edited image will replace the original in the ZIP.",
+  reviewEditImage: "Edit image",
+  reviewPrevious: "Previous",
+  reviewNext: "Next",
+  reviewPosition: "{current} of {total}",
+  reviewExcluded: "Excluded: {reason}",
+  reviewExcludeMedia: "Exclude media",
+  reviewVideoNote: "Videos are not covered by the mandatory image review.",
+  reviewPending: "{count} item(s) still need review before submission.",
+  reviewAllComplete: "All image reviews are complete.",
+  reviewSubmitBlocked: "Complete all image reviews before submitting.",
+  editorInstructions:
+    "Drag over each area to hide it. Cover faces and all other identifying features.",
+  editorPrivacyWarning:
+    "Solid black is safer than pixelation; pixelation may not prevent recognition. If editing is not possible, exclude the image.",
+  editorBlack: "Black out",
+  editorPixel: "Pixelate",
+  editorUndo: "Undo last area",
+  editorSave: "Save edited image",
+  editorCanvasLabel:
+    "Image editor. Drag to select areas; alternatively exclude the image.",
+  editorImageTooLarge:
+    "This image is too large to edit safely. Exclude it instead.",
+  editorLoadError:
+    "The image could not be opened for editing. Exclude it instead.",
+  editorCanvasError:
+    "The image editor could not be initialized. Exclude the image instead.",
+  editorUnsupportedFormat:
+    "This image format cannot be safely edited. Exclude the image instead.",
+  editorSaveError:
+    "The edited image could not be saved in the original format.",
 } as const;
 
 export type TranslationKey = keyof typeof english;
@@ -190,7 +240,7 @@ const german: Record<TranslationKey, string> = {
     "Du erhältst eine E-Mail mit einem Link zum Herunterladen deines ChatGPT-Verlaufs.",
   uploadInstagramStep1: "1. Exportiere deine Instagram-Informationen",
   uploadInstagramInstructions:
-    "Fordere deine Instagram-Informationen im JSON-Format an, lade anschließend die ZIP-Datei herunter und entpacke sie nicht. Verwendet werden nur ausgewählte JSON-Dateien und der Medienordner.",
+    "Fordere deine Instagram-Informationen im JSON-Format an, lade anschließend die ZIP-Datei herunter und entpacke sie nicht. Verwendet werden nur ausgewählte JSON-Dateien und überprüfbare Medien.",
   uploadStepChatgpt: "3. Lade hier die heruntergeladene ZIP-Datei hoch",
   uploadStepInstagram: "2. Lade hier die heruntergeladene ZIP-Datei hoch",
   uploadPromptChatgpt:
@@ -272,7 +322,7 @@ const german: Record<TranslationKey, string> = {
   returnHome: "Zurück zur Startseite",
   previewNotIncludedTitle: "Nicht in dieser Vorschau enthalten",
   previewNotIncludedDescription:
-    "Nur die ausgewählten JSON-Dateien und der Medienordner bleiben erhalten. Die übrigen aufgeführten Exportdaten sind weder in der Vorschau noch in der bereinigten ZIP-Datei enthalten.",
+    "Nur ausgewählte JSON-Dateien und Medien aus den überprüfbaren Ansichten bleiben erhalten. Andere Medien und die aufgeführten Exportdaten werden aus der bereinigten ZIP-Datei ausgeschlossen.",
   excludedAds: "Werbeinformationen",
   excludedApps: "Apps und Websites außerhalb von Instagram",
   excludedConnections: "Verbindungen",
@@ -330,7 +380,7 @@ const german: Record<TranslationKey, string> = {
     "Maskierte Medien werden nicht in die übermittelte ZIP-Datei aufgenommen.",
   instagramZipExport: "Instagram-ZIP-Export",
   instagramZipDescription:
-    "Die Struktur der ZIP-Datei bleibt erhalten. Nicht maskierte Dateien bleiben unverändert; maskierte Medien werden entfernt und ihre Verweise durch Platzhalter mit Begründung ersetzt.",
+    "Bearbeitete Bilder ersetzen die Originale. Ausgeschlossene und nicht zugeordnete Medien werden entfernt. Der Entwickler-Download ist auch vor Abschluss der Prüfung möglich.",
   downloadSanitizedZip: "Bereinigte ZIP-Datei herunterladen",
   submitSanitizedZip: "Bereinigte ZIP-Datei übermitteln",
   sanitizedZipDownloaded: "Bereinigte Instagram-ZIP-Datei heruntergeladen",
@@ -349,6 +399,58 @@ const german: Record<TranslationKey, string> = {
     "Instagram-ZIP-Datei konnte nicht übermittelt werden: {error}",
   sanitizedZipSubmitErrorGeneric:
     "Instagram-ZIP-Datei konnte nicht übermittelt werden.",
+  reviewOpenMedia: "{count} Medien ansehen und prüfen",
+  reviewComplete: "Prüfung abgeschlossen",
+  reviewIncomplete: "Prüfung erforderlich",
+  reviewTitle: "Medienprüfung",
+  reviewDescription:
+    "Prüfe jedes Bild und verdecke Gesichter und weitere identifizierende Merkmale. Die Bearbeitung erfolgt lokal im Browser.",
+  reviewPostQuestion:
+    "Sind auf diesem Beitrag außer dir und deinen eigenen Kindern weitere Personen erkennbar oder werden sie genannt?",
+  reviewYes: "Ja",
+  reviewNo: "Nein",
+  reviewTextConfirmed:
+    "Ich habe Namen weiterer Personen mit der Wortmaskierung unkenntlich gemacht und alle betroffenen Bilder geprüft.",
+  reviewTextInstructions:
+    "Maskiere Namen mit der Wortmaskierung. Öffne die JSON-Daten, um auch Felder außerhalb der Zusammenfassung zu prüfen.",
+  reviewRawData: "Vollständige JSON-Daten anzeigen",
+  reviewAddWord: "Wort maskieren",
+  reviewImageQuestion:
+    "Sind auf diesem Bild außer dir und deinen eigenen Kindern weitere Personen erkennbar?",
+  reviewImageNeedsEdit:
+    "Bearbeite dieses Bild oder schließe es vor der Spende aus.",
+  reviewImageEdited:
+    "Das bearbeitete Bild ersetzt das Original in der ZIP-Datei.",
+  reviewEditImage: "Bild bearbeiten",
+  reviewPrevious: "Zurück",
+  reviewNext: "Weiter",
+  reviewPosition: "{current} von {total}",
+  reviewExcluded: "Ausgeschlossen: {reason}",
+  reviewExcludeMedia: "Medium ausschließen",
+  reviewVideoNote: "Videos sind nicht Teil der verpflichtenden Bildprüfung.",
+  reviewPending: "Noch {count} Einträge vor der Spende zu prüfen.",
+  reviewAllComplete: "Alle Bildprüfungen sind abgeschlossen.",
+  reviewSubmitBlocked: "Bitte schließe vor der Spende alle Bildprüfungen ab.",
+  editorInstructions:
+    "Ziehe über jeden Bereich, der verdeckt werden soll. Verdecke Gesichter und alle weiteren identifizierenden Merkmale.",
+  editorPrivacyWarning:
+    "Schwärzen ist sicherer als Verpixeln; Verpixelung verhindert die Erkennung nicht immer. Schließe das Bild aus, falls eine Bearbeitung nicht möglich ist.",
+  editorBlack: "Schwärzen",
+  editorPixel: "Verpixeln",
+  editorUndo: "Letzten Bereich zurücknehmen",
+  editorSave: "Bearbeitetes Bild speichern",
+  editorCanvasLabel:
+    "Bildeditor. Bereiche durch Ziehen auswählen; alternativ das Bild ausschließen.",
+  editorImageTooLarge:
+    "Dieses Bild ist zu groß für eine sichere Bearbeitung. Schließe es stattdessen aus.",
+  editorLoadError:
+    "Das Bild konnte nicht zur Bearbeitung geöffnet werden. Schließe es stattdessen aus.",
+  editorCanvasError:
+    "Der Bildeditor konnte nicht initialisiert werden. Schließe das Bild stattdessen aus.",
+  editorUnsupportedFormat:
+    "Dieses Bildformat kann nicht sicher bearbeitet werden. Schließe das Bild stattdessen aus.",
+  editorSaveError:
+    "Das bearbeitete Bild konnte nicht im ursprünglichen Format gespeichert werden.",
 };
 
 const translations: Record<Language, Record<TranslationKey, string>> = {

@@ -9,6 +9,7 @@ import { FileText } from "lucide-react";
 import JSZip from "jszip";
 import { prepareInstagramExportPayload } from "@/helpers/instagramExportHelpers";
 import type { InstagramPreviewBundle } from "@/helpers/instagramExportHelpers";
+import type { InstagramRecordReview, InstagramReviews } from "@/helpers/instagramReview";
 import { InstagramExportViewer } from "@/components/InstagramExportViewer";
 import { InstagramExportControls } from "@/components/InstagramExportControls";
 import { EXPORT_SOURCE } from "@/vars";
@@ -36,6 +37,8 @@ const Index = () => {
   const [instagramMediaMasks, setInstagramMediaMasks] = useState<
     Record<string, string>
   >({});
+  const [instagramReviews, setInstagramReviews] = useState<InstagramReviews>({});
+  const [instagramImageEdits, setInstagramImageEdits] = useState<Record<string, Blob>>({});
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -57,6 +60,9 @@ const Index = () => {
         if (Object.keys(bundle.pages).length === 0) {
           throw new Error(t("uploadNoInstagramJson"));
         }
+        setInstagramMediaMasks({});
+        setInstagramReviews({});
+        setInstagramImageEdits({});
         setInstagramPayload(bundle);
         return;
       }
@@ -273,6 +279,14 @@ const Index = () => {
 
   const removeMaskedWord = (word: string) => {
     setMaskedWords((prev) => prev.filter((w) => w !== word));
+    setInstagramReviews((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).map(([key, review]) => [
+          key,
+          { ...review, textConfirmed: false },
+        ]),
+      ),
+    );
   };
 
   const maskInstagramMedia = (path: string, reason: string) => {
@@ -306,6 +320,12 @@ const Index = () => {
     setMaskedWords([]);
     setInstagramPayload(null);
     setInstagramMediaMasks({});
+    setInstagramReviews({});
+    setInstagramImageEdits({});
+  };
+
+  const updateInstagramReview = (key: string, review: InstagramRecordReview) => {
+    setInstagramReviews((previous) => ({ ...previous, [key]: review }));
   };
 
   const instagramFileCount = instagramPayload
@@ -390,6 +410,13 @@ const Index = () => {
                   bundle={instagramPayload}
                   applyMasking={applyMasking}
                   mediaMasks={instagramMediaMasks}
+                  editedImages={instagramImageEdits}
+                  reviews={instagramReviews}
+                  onReview={updateInstagramReview}
+                  onAddMaskedWord={addMaskedWord}
+                  onEditImage={(path, image) =>
+                    setInstagramImageEdits((previous) => ({ ...previous, [path]: image }))
+                  }
                   onMaskMedia={maskInstagramMedia}
                   onUnmaskMedia={unmaskInstagramMedia}
                 />
@@ -404,6 +431,8 @@ const Index = () => {
                 <InstagramExportControls
                   bundle={instagramPayload}
                   mediaMasks={instagramMediaMasks}
+                  editedImages={instagramImageEdits}
+                  reviews={instagramReviews}
                   applyMasking={applyMasking}
                   onClearMediaMasks={unmaskAllInstagramMedia}
                 />

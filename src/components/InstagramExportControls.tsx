@@ -13,6 +13,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { InstagramPreviewBundle } from "@/helpers/instagramExportHelpers";
+import {
+  countIncompleteReviews,
+  type InstagramReviews,
+} from "@/helpers/instagramReview";
 import { Download, Send } from "lucide-react";
 import { toast } from "sonner";
 import { useLanguage } from "@/i18n";
@@ -20,6 +24,8 @@ import { useLanguage } from "@/i18n";
 interface InstagramExportControlsProps {
   bundle: InstagramPreviewBundle;
   mediaMasks: Record<string, string>;
+  editedImages: Record<string, Blob>;
+  reviews: InstagramReviews;
   applyMasking: (text: string) => string;
   onClearMediaMasks: () => void;
 }
@@ -27,6 +33,8 @@ interface InstagramExportControlsProps {
 export const InstagramExportControls = ({
   bundle,
   mediaMasks,
+  editedImages,
+  reviews,
   applyMasking,
   onClearMediaMasks,
 }: InstagramExportControlsProps) => {
@@ -36,10 +44,20 @@ export const InstagramExportControls = ({
   const maskedMediaCount = Object.values(mediaMasks).filter((reason) =>
     reason.trim(),
   ).length;
+  const incompleteCount = countIncompleteReviews(
+    bundle,
+    reviews,
+    mediaMasks,
+    editedImages,
+  );
 
   const handleDownload = async () => {
     try {
-      const blob = await bundle.buildSanitizedArchive(mediaMasks, applyMasking);
+      const blob = await bundle.buildSanitizedArchive(
+        mediaMasks,
+        applyMasking,
+        editedImages,
+      );
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -60,11 +78,16 @@ export const InstagramExportControls = ({
   };
 
   const handleSubmit = async () => {
+    if (countIncompleteReviews(bundle, reviews, mediaMasks, editedImages) > 0) {
+      toast.error(t("reviewSubmitBlocked"));
+      return;
+    }
     setIsSubmitting(true);
     try {
       const archive = await bundle.buildSanitizedArchive(
         mediaMasks,
         applyMasking,
+        editedImages,
       );
       const formData = new FormData();
       formData.append("source", "instagram");
@@ -152,11 +175,16 @@ export const InstagramExportControls = ({
           type="button"
           className="w-full"
           onClick={() => setIsConfirmationOpen(true)}
-          disabled={isSubmitting}
+          disabled={isSubmitting || incompleteCount > 0}
         >
           <Send className="mr-2 h-4 w-4" />
           {isSubmitting ? t("submitting") : t("submitSanitizedZip")}
         </Button>
+        <p role="status" className="text-sm text-muted-foreground">
+          {incompleteCount
+            ? t("reviewPending", { count: incompleteCount })
+            : t("reviewAllComplete")}
+        </p>
       </Card>
       <AlertDialog
         open={isConfirmationOpen}
@@ -176,7 +204,7 @@ export const InstagramExportControls = ({
               {t("cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
-              disabled={isSubmitting}
+              disabled={isSubmitting || incompleteCount > 0}
               onClick={() => void handleSubmit()}
             >
               {t("confirmSubmission")}
